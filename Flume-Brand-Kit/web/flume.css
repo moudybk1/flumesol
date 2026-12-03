@@ -1,0 +1,31 @@
+/* Flume typefaces. Keep the web and fonts folders together. */
+@font-face { font-family: 'Be Vietnam Pro'; src: url('../fonts/BeVietnamPro-Regular.ttf') format('truetype'); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Be Vietnam Pro'; src: url('../fonts/BeVietnamPro-Medium.ttf') format('truetype'); font-style: normal; font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Be Vietnam Pro'; src: url('../fonts/BeVietnamPro-SemiBold.ttf') format('truetype'); font-style: normal; font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Be Vietnam Pro'; src: url('../fonts/BeVietnamPro-Bold.ttf') format('truetype'); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('../fonts/GeistMono-VF.ttf') format('truetype'); font-style: normal; font-weight: 100 900; font-display: swap; }
+
+:root, [data-flume-theme="night-circuit"] {
+  --flume-ground: #231840;
+  --flume-current-a: #AD95FF;
+  --flume-current-b: #DAFC71;
+  --flume-wordmark: #DAFC71;
+}
+[data-flume-theme="glacier"] {
+  --flume-ground: #102D43;
+  --flume-current-a: #46D6D0;
+  --flume-current-b: #E5F3F3;
+  --flume-wordmark: #E5F3F3;
+}
+[data-flume-theme="ember"] {
+  --flume-ground: #FFF0D8;
+  --flume-current-a: #551C35;
+  --flume-current-b: #BF4438;
+  --flume-wordmark: #551C35;
+}
+
+.flume-brand { background: var(--flume-ground); color: var(--flume-wordmark); font-family: "Be Vietnam Pro", system-ui, sans-serif; }
+.flume-primary { color: var(--flume-ground); background: var(--flume-wordmark); }
+.flume-number { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: lining-nums tabular-nums; }
+.flume-amount { text-align: right; }
+.flume-terminal { --flume-canvas: #101016; --flume-panel: #191921; --flume-text: #F3F3F6; --flume-secondary: #B3B0C1; --flume-verified: #57D9A6; --flume-public: #FCC276; background: var(--flume-canvas); color: var(--flume-text); }

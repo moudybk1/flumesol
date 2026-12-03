@@ -1,0 +1,14 @@
+# Add this block to your Anchor workspace root Cargo.toml
+# Compresses compiled .so binary to ~180-220 KB, saving ~0.8-1.0 SOL in Mainnet deploy rent.
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+opt-level = "z"
+strip = "symbols"
+
+[profile.release.build-override]
+opt-level = 3
+incremental = false
+codegen-units = 1

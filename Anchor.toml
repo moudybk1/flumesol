@@ -1,0 +1,25 @@
+# Tests run in-process on LiteSVM (tests/router.test.ts), so no validator is started.
+skip_local_validator = true
+
+[toolchain]
+anchor_version = "1.2.2"
+package_manager = "npm"
+
+[features]
+resolution = true
+
+# Only the router is an Anchor workspace program. tests/mock_predict is a
+# test-only stand-in for PREDICT and must never be built for deployment.
+[workspace]
+members = ["programs/flume_router"]
+
+[programs.localnet]
+flume_router = "F1ume11111111111111111111111111111111111111"
+
+[provider]
+cluster = "localnet"
+# Your own keypair. Nothing in this repository creates or reads one.
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "npm test"

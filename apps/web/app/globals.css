@@ -1,0 +1,238 @@
+@import "tailwindcss";
+
+/*
+ * Flume tokens. Night Circuit (plum / iris / citron) is the brand ground;
+ * the terminal surfaces and the two channel colours come from the Brand Kit's
+ * `.flume-terminal` block. Corners are square or 2px. Colour fields are flat.
+ */
+@theme {
+  --color-plum: #231840;
+  --color-plum-raised: #2e2152;
+  --color-plum-line: #46376f;
+  --color-iris: #ad95ff;
+  --color-citron: #dafc71;
+  --color-citron-hi: #e8ff9c;
+  /* Secondary text on plum, tinted from the ground's own hue. */
+  --color-lilac: #cbc1e8;
+
+  --color-canvas: #101016;
+  --color-panel: #191921;
+  --color-raised: #22222c;
+  --color-line: #2b2a37;
+  --color-line-strong: #423f55;
+  --color-ink: #f3f3f6;
+  --color-dim: #b3b0c1;
+  --color-faint: #918ea4;
+
+  --color-verified: #57d9a6;
+  --color-public: #fcc276;
+  --color-danger: #ff8573;
+  /* Chart series: the unprotected control pool. In the dataviz lightness band for dark surfaces. */
+  --color-control: #f2705f;
+
+  --font-sans: var(--font-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-canvas);
+    scrollbar-color: var(--color-line-strong) transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--color-citron);
+    color: var(--color-plum);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-citron);
+    outline-offset: 2px;
+  }
+  input,
+  textarea {
+    caret-color: var(--color-citron);
+  }
+  a {
+    text-underline-offset: 0.22em;
+    text-decoration-thickness: 1px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+  /* Number inputs are typed, not spun. */
+  input[type="text"][inputmode="decimal"] {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+}
+
+@layer components {
+  /* Every figure a trader compares: mono, tabular, lining. */
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  .panel {
+    background: var(--color-panel);
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      background-color 160ms var(--ease-out-expo),
+      border-color 160ms var(--ease-out-expo),
+      color 160ms var(--ease-out-expo);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-citron);
+    color: var(--color-plum);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-citron-hi);
+  }
+  .btn-primary:active:not(:disabled) {
+    background: #c9ee58;
+  }
+  .btn-primary:disabled {
+    background: var(--color-raised);
+    color: var(--color-faint);
+  }
+  .btn-quiet {
+    border-color: var(--color-line-strong);
+    color: var(--color-ink);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--color-raised);
+    border-color: var(--color-faint);
+  }
+  .btn-quiet:disabled {
+    color: var(--color-faint);
+    border-color: var(--color-line);
+  }
+  /* The same quiet button, sitting on plum instead of the terminal canvas. */
+  .btn-on-plum {
+    border-color: var(--color-plum-line);
+    color: var(--color-ink);
+  }
+  .btn-on-plum:hover:not(:disabled) {
+    background: var(--color-plum-raised);
+    border-color: var(--color-iris);
+  }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    background: var(--color-canvas);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 2px;
+    color: var(--color-ink);
+    transition: border-color 160ms var(--ease-out-expo);
+  }
+  .field::placeholder {
+    color: var(--color-faint);
+  }
+  .field:hover {
+    border-color: var(--color-faint);
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: var(--color-citron);
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+
+  .link {
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--color-line-strong);
+    transition: text-decoration-color 160ms var(--ease-out-expo);
+  }
+  .link:hover {
+    text-decoration-color: var(--color-citron);
+  }
+
+  .skel {
+    display: inline-block;
+    min-height: 0.9em;
+    background: var(--color-raised);
+    border-radius: 2px;
+    color: transparent;
+    user-select: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skel {
+    animation: skel 1.1s ease-in-out infinite alternate;
+  }
+  @keyframes skel {
+    from {
+      opacity: 0.55;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  /* The landing figure: orders drift along each lane into the symbol. */
+  .flow-verified {
+    animation: flow 17s linear infinite;
+  }
+  .flow-public {
+    animation: flow 11s linear infinite;
+  }
+  @keyframes flow {
+    to {
+      transform: translateX(260px);
+    }
+  }
+  /* A value that just changed: one flat flash, then it settles. */
+  .tick {
+    animation: tick 700ms var(--ease-out-expo);
+  }
+  @keyframes tick {
+    from {
+      background: color-mix(in oklab, var(--color-citron) 26%, transparent);
+    }
+    to {
+      background: transparent;
+    }
+  }
+}

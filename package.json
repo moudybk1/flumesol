@@ -1,0 +1,13 @@
+{
+  "name": "flume-router-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:mock": "cargo build-sbf --manifest-path tests/mock_predict/Cargo.toml --sbf-out-dir target/mock --tools-version v1.57 --arch v3 && rm -f target/mock/mock_predict-keypair.json",
+    "pretest": "npm run build:mock",
+    "test": "node --test tests/router.test.ts"
+  },
+  "devDependencies": {
+    "litesvm": "1.6.3"
+  }
+}

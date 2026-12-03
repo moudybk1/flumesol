@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules/
+target/
+.next/
+out/
+*.tsbuildinfo
+
+# secrets: only the examples are committed
+.env*
+!.env.example
+*.pem
+*-keypair.json
+id.json
+
+# local tooling and OS files
+.DS_Store
+.claude/
+.impeccable/
+.vercel
+
+# the extracted flume-master-pack/ folder is committed instead
+flume-master-pack.zip
