@@ -223,7 +223,7 @@ export function quotePublic(
   slotNow: number,
 ): PublicQuote {
   const surcharge = surchargeBps(
-    priceToBps(pool.price),
+    priceToBps(pool.routerPrice),
     tel.lastYesPriceBps,
     Math.max(0, slotNow - tel.lastUpdateSlot),
     dir,

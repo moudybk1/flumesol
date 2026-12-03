@@ -13,8 +13,8 @@ import { DISCRIMINATORS, registrationMessage } from "./flume/program.ts";
 import { TxError } from "./flume/tx.ts";
 import { attest, sandboxVerifier, verifierFor } from "./server/keys.ts";
 import { simClaimShield, simDeposit, simIssuePass, simReset, simResolve, simStore, simSwap } from "./sim/store.ts";
-import { expectedDailyLvr, poolState, poolValue, quoteSwap, swapOnCurve } from "./pmamm.ts";
-import { EMPTY_PASS, quotePublic, quoteVerified, surchargeBps } from "./flume/fees.ts";
+import { capitalPhi, expectedDailyLvr, lEffAt, poolState, poolValue, quoteSwap, reservesAtPrice, swapOnCurve } from "./pmamm.ts";
+import { EMPTY_PASS, priceToBps, quotePublic, quoteVerified, surchargeBps } from "./flume/fees.ts";
 import { RouterError, createMarket, predictSwap, swapPublic, swapVerified, syncExternalFees } from "./sim/engine.ts";
 import { runArenaModel } from "./sim/arena.ts";
 
@@ -72,6 +72,22 @@ test("a pool seeded after its market was created quotes what PREDICT paid, not a
   const market4 = seeded(28_732_002.958, 1_796_304_934, 720);
   const out4 = quoteSwap(poolState(market4, market4.endTs - 680), "usdcToYes", 10 * USDC).out;
   assert.ok(Math.abs(out4 - 19_400_000) < 5_000, `quoted ${out4}`);
+});
+
+test("a late-seeded skewed pool shows the price its quotes start from; the surcharge keeps the router's reading", () => {
+  // Seeded at 80% YES 40 s after a 12-minute market opened: lastAccrualTs predates the reserves.
+  const endTs = 10_000;
+  const created = endTs - 720;
+  const lZero = (25_000 * USDC) / Math.sqrt(720);
+  const r = reservesAtPrice(0.8, lEffAt(lZero, endTs, created + 40));
+  const s = poolState({ lZero, reserveYes: r.x, reserveNo: r.y, endTs, lastAccrualTs: created }, created + 45);
+  assert.ok(Math.abs(s.price - 0.8) < 1e-6, `shown ${s.price}`);
+  assert.ok(Math.abs(s.price - capitalPhi((s.y - s.x) / s.lEff)) < 1e-9, "price is the rebuilt pool's own");
+  assert.ok(Math.abs(quoteSwap(s, "usdcToYes", 1).priceAfter - s.price) < 1e-6, "a dust buy starts at the shown price");
+  // flume_router still reads the stale scaling, about two thirds of a point lower here.
+  assert.ok(s.price - s.routerPrice > 0.005, `router ${s.routerPrice}`);
+  const tel = { lastYesPriceBps: priceToBps(s.routerPrice), lastUpdateSlot: 0 };
+  assert.equal(quotePublic(s, tel, "usdcToYes", 20 * USDC, 0).surcharge.bps, surchargeBps(priceToBps(s.routerPrice), tel.lastYesPriceBps, 0, "usdcToYes").bps);
 });
 
 test("buying then selling on the curve returns the input, fees aside", () => {

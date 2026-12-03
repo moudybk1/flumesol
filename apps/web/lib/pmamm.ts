@@ -94,8 +94,14 @@ export interface PoolState {
   x: number;
   y: number;
   lEff: number;
-  /** YES price in [0, 1]. */
+  /** YES price in [0, 1]: the pool's marginal price, the one quotes trade from. Show this one. */
   price: number;
+  /**
+   * The YES price flume_router reads from the stored reserves (`math::yes_price_bps`), which
+   * prices the Public Channel surcharge. Equals `price` except before the first swap after a
+   * late seed deposit. Use it only to match the router.
+   */
+  routerPrice: number;
   secondsLeft: number;
   expired: boolean;
   resolved: boolean;
@@ -120,9 +126,10 @@ const uFromReserves = (x: number, y: number) => solveU((u) => (x - y) * base(u) 
  * sensitive to reserves that do not match L that the quote came out up to 4x off until the
  * first swap.
  *
- * `price` stays what flume_router computes on chain (the stored reserves scaled by that same
- * ratio), because the router's telemetry and surcharge are priced from it and the two must
- * agree. On real PREDICT state they differ by well under a tenth of a point.
+ * `price` is read off the same rebuilt pool, so the price on screen is the one a quote starts
+ * from. `routerPrice` keeps the router's reading (the stored reserves scaled by that ratio)
+ * for the surcharge. Before that first swap the two can differ by over half a point on a pool
+ * seeded away from 50/50.
  */
 export function poolState(m: PoolInput, now: number): PoolState {
   const secondsLeft = Math.max(m.endTs - now, 0);
@@ -134,18 +141,15 @@ export function poolState(m: PoolInput, now: number): PoolState {
   const x = empty ? 0 : lEff * (base(u) - u);
   const y = empty ? 0 : lEff * base(u);
   const winner = m.winningSide === 1 ? "yes" : m.winningSide === 2 ? "no" : null;
-  const price = winner
-    ? winner === "yes"
-      ? 1
-      : 0
-    : lEff > 0
-      ? capitalPhi(((m.reserveNo - m.reserveYes) * scale) / lEff)
-      : 0.5;
+  const settled = winner === "yes" ? 1 : 0;
+  const price = winner ? settled : lEff > 0 ? capitalPhi(u) : 0.5;
+  const routerPrice = winner ? settled : lEff > 0 ? capitalPhi(((m.reserveNo - m.reserveYes) * scale) / lEff) : 0.5;
   return {
     x,
     y,
     lEff,
     price,
+    routerPrice,
     secondsLeft,
     expired: secondsLeft === 0,
     resolved: Boolean(m.resolved),
