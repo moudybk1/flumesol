@@ -207,7 +207,7 @@ export function runArenaModel(seed: number): ArenaTick[] {
     const rate = (dir: Direction) =>
       0.02 +
       surchargeBps(
-        priceToBps(s.price),
+        priceToBps(s.routerPrice),
         shielded.telemetry.lastYesPriceBps,
         slot - shielded.telemetry.lastUpdateSlot,
         dir,

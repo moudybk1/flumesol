@@ -232,7 +232,7 @@ export function swapPublic(
   const t = m.telemetry;
   const state = poolState(m.pool, now);
   const surcharge = surchargeBps(
-    priceToBps(state.price),
+    priceToBps(state.routerPrice),
     t.lastYesPriceBps,
     Math.max(0, slot - t.lastUpdateSlot),
     dir,

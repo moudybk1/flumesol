@@ -79,7 +79,7 @@ const yFromX = (x: number, L: number) => x + L * solveU((v) => base(v) - v, x / 
 export interface PoolInput {
   /** L_0 as a float (the account stores it as I80F48). */
   lZero: number;
-  /** Reserves as of `lastAccrualTs`, raw units. */
+  /** Reserves as last written, raw units. Only the price they encode is used; see `poolState`. */
   reserveYes: number;
   reserveNo: number;
   endTs: number;
@@ -94,8 +94,14 @@ export interface PoolState {
   x: number;
   y: number;
   lEff: number;
-  /** YES price in [0, 1]. */
+  /** YES price in [0, 1]: the pool's marginal price, the one quotes trade from. Show this one. */
   price: number;
+  /**
+   * The YES price flume_router reads from the stored reserves (`math::yes_price_bps`), which
+   * prices the Public Channel surcharge. Equals `price` except before the first swap after a
+   * late seed deposit. Use it only to match the router.
+   */
+  routerPrice: number;
   secondsLeft: number;
   expired: boolean;
   resolved: boolean;
@@ -105,25 +111,45 @@ export interface PoolState {
 export const lEffAt = (lZero: number, endTs: number, t: number) =>
   lZero * Math.sqrt(Math.max(endTs - t, 1));
 
+/** u = (y−x)/L, read off the reserves alone: they lie on the curve x = L(u·Φ(u)+φ(u)−u), y = L(u·Φ(u)+φ(u)). */
+const uFromReserves = (x: number, y: number) => solveU((u) => (x - y) * base(u) + y * u, 0, true);
+
 /**
- * Rescale stored reserves to `now`. Liquidity decays as L_eff = L_0·√(T−t), and
- * the account only stores reserves as of the last accrual; quoting stale
- * reserves over-promises output and trips SlippageExceeded (6007).
+ * The pool at `now`. Liquidity decays as L_eff = L_0·√(T−t), and the account only stores
+ * reserves from the last time they were written; quoting those as they are over-promises
+ * output and trips SlippageExceeded (6007).
+ *
+ * The reserves used for quoting (`x`, `y`) are the pool rebuilt on the curve for L_eff(now)
+ * from the price the stored reserves encode. Rescaling them by L_eff(now)/L_eff(lastAccrualTs)
+ * gives the same pool only when they were written exactly at `lastAccrualTs`; a pool seeded
+ * after its market was created holds reserves from the deposit's time, and the curve is so
+ * sensitive to reserves that do not match L that the quote came out up to 4x off until the
+ * first swap.
+ *
+ * `price` is read off the same rebuilt pool, so the price on screen is the one a quote starts
+ * from. `routerPrice` keeps the router's reading (the stored reserves scaled by that ratio)
+ * for the surcharge. Before that first swap the two can differ by over half a point on a pool
+ * seeded away from 50/50.
  */
 export function poolState(m: PoolInput, now: number): PoolState {
   const secondsLeft = Math.max(m.endTs - now, 0);
   const lEff = lEffAt(m.lZero, m.endTs, now);
   const lLast = lEffAt(m.lZero, m.endTs, m.lastAccrualTs);
   const scale = lLast > 0 ? lEff / lLast : 0;
-  const x = m.reserveYes * scale;
-  const y = m.reserveNo * scale;
+  const empty = m.reserveYes + m.reserveNo === 0;
+  const u = empty ? 0 : uFromReserves(m.reserveYes, m.reserveNo);
+  const x = empty ? 0 : lEff * (base(u) - u);
+  const y = empty ? 0 : lEff * base(u);
   const winner = m.winningSide === 1 ? "yes" : m.winningSide === 2 ? "no" : null;
-  const price = winner ? (winner === "yes" ? 1 : 0) : lEff > 0 ? capitalPhi((y - x) / lEff) : 0.5;
+  const settled = winner === "yes" ? 1 : 0;
+  const price = winner ? settled : lEff > 0 ? capitalPhi(u) : 0.5;
+  const routerPrice = winner ? settled : lEff > 0 ? capitalPhi(((m.reserveNo - m.reserveYes) * scale) / lEff) : 0.5;
   return {
     x,
     y,
     lEff,
     price,
+    routerPrice,
     secondsLeft,
     expired: secondsLeft === 0,
     resolved: Boolean(m.resolved),
@@ -136,11 +162,15 @@ export const poolValue = (s: Pick<PoolState, "x" | "y" | "lEff">) =>
   s.lEff > 0 ? s.lEff * phi((s.y - s.x) / s.lEff) : 0;
 
 /**
- * Expected loss-versus-rebalancing per day at the current price:
- * V(P) / (2·T_remaining_days), from the pm-AMM paper §8. Raw units.
+ * Expected loss-versus-rebalancing over the next 24 hours at the current price. Raw units.
+ *
+ * The pm-AMM paper (§8) gives the instantaneous rate V(P) / (2·T) per day for T days left, which
+ * grows without bound as T → 0. With L_eff = L_0·√(T−t) the pool value falls as √T, and
+ * integrating that rate over a horizon h gives V·(1 − √(1 − h/T)): the same V·h/(2T) while
+ * h ≪ T, and exactly V once the market ends inside the horizon, so it never exceeds the pool.
  */
 export const expectedDailyLvr = (s: Pick<PoolState, "x" | "y" | "lEff" | "secondsLeft">) =>
-  s.secondsLeft > 0 ? poolValue(s) / ((2 * s.secondsLeft) / 86_400) : 0;
+  s.secondsLeft > 0 ? poolValue(s) * (1 - Math.sqrt(Math.max(0, 1 - 86_400 / s.secondsLeft))) : 0;
 
 /** Reserves that put a pool of liquidity `lEff` at YES price `price`. */
 export function reservesAtPrice(price: number, lEff: number): { x: number; y: number } {

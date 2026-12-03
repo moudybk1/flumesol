@@ -356,7 +356,7 @@ function clientPool(w: World) {
     now(w),
   );
 }
-const clientPriceBps = (w: World) => priceToBps(clientPool(w).price);
+const clientPriceBps = (w: World) => priceToBps(clientPool(w).routerPrice);
 
 function addLiquidity(w: World, lp: any, amount: number) {
   send(

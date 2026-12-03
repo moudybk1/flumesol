@@ -183,7 +183,7 @@ function ReceiptNote({ receipt, onDismiss }: { receipt: Receipt; onDismiss: () =
 }
 
 export function OrderTicket({ market }: { market: MarketView }) {
-  const { mode, publicKey, pass, passError, slotAt, order, claimStep, setWalletMenu, refresh } = useFlume();
+  const { mode, cluster, publicKey, pass, passError, slotAt, order, claimStep, setWalletMenu, refresh } = useFlume();
   const now = useNow();
   const balances = useBalances(market);
   const [side, setSide] = useState<Side>("buy");
@@ -193,6 +193,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
   const [phase, setPhase] = useState<Phase | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [claimed, setClaimed] = useState<{ amount: number; signature: string | null } | null>(null);
 
   const router = market.router;
   if (!now || !router) {
@@ -217,9 +218,11 @@ export function OrderTicket({ market }: { market: MarketView }) {
     const holding = winner && balances ? balances[winner] : 0;
     const redeem = async () => {
       setProblem(null);
+      setClaimed(null);
       setPhase("checking");
       try {
-        await claimStep(market, "winnings", holding, setPhase);
+        const result = await claimStep(market, "winnings", holding, setPhase);
+        setClaimed({ amount: result.amount ?? holding, signature: result.signature });
       } catch (e) {
         setProblem(problemOf(e));
       } finally {
@@ -245,9 +248,18 @@ export function OrderTicket({ market }: { market: MarketView }) {
             <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={redeem}>
               {phase ? PHASE_LABEL[phase] : `Claim ${usdc(holding)} USDC`}
             </button>
-          ) : (
+          ) : claimed ? null : (
             <p className="text-faint">This wallet holds no {winner.toUpperCase()} tokens to redeem.</p>
           ))}
+        {claimed && (
+          <Notice tone="verified" role="status" title={`Claimed ${usdc(claimed.amount)} USDC`}>
+            {claimed.signature ? (
+              <TxLink signature={claimed.signature} cluster={cluster} />
+            ) : (
+              "Simulated. No transaction was sent."
+            )}
+          </Notice>
+        )}
         {problem && (
           <Notice tone="danger" role="alert" title={problem.title}>
             {problem.message}
