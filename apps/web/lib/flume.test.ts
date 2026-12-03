@@ -13,7 +13,7 @@ import { DISCRIMINATORS, registrationMessage } from "./flume/program.ts";
 import { TxError } from "./flume/tx.ts";
 import { attest, sandboxVerifier, verifierFor } from "./server/keys.ts";
 import { simClaimShield, simDeposit, simIssuePass, simReset, simResolve, simStore, simSwap } from "./sim/store.ts";
-import { poolState, quoteSwap, swapOnCurve } from "./pmamm.ts";
+import { expectedDailyLvr, poolState, poolValue, quoteSwap, swapOnCurve } from "./pmamm.ts";
 import { EMPTY_PASS, quotePublic, quoteVerified, surchargeBps } from "./flume/fees.ts";
 import { RouterError, createMarket, predictSwap, swapPublic, swapVerified, syncExternalFees } from "./sim/engine.ts";
 import { runArenaModel } from "./sim/arena.ts";
@@ -46,6 +46,32 @@ test("a market opens at its seed price and reserves decay with time", () => {
   const later = poolState(m.pool, 43_200);
   assert.ok(Math.abs(later.price - 0.62) < 1e-4, "price holds while liquidity decays");
   assert.ok(later.lEff < poolState(m.pool, 0).lEff);
+});
+
+test("expected 24 h LVR follows the paper far from expiry and never exceeds the pool near it", () => {
+  const long = createMarket({ id: "l", name: "l", priceBps: 5000, liquidity: 500 * USDC, endTs: 30 * 86_400, now: 0, protectedByFlume: true, surplus: 0 });
+  const far = poolState(long.pool, 0);
+  const paperRate = poolValue(far) / (2 * 30); // V / (2T) per day
+  assert.ok(Math.abs(expectedDailyLvr(far) - paperRate) / paperRate < 0.02, `${expectedDailyLvr(far)} vs ${paperRate}`);
+  // Ten minutes left: the old per-day rate read 72x the pool. Now it is bounded by it.
+  const near = poolState(market().pool, 86_400 - 600);
+  assert.ok(expectedDailyLvr(near) <= poolValue(near) + 1, `${expectedDailyLvr(near)} vs pool ${poolValue(near)}`);
+  assert.equal(expectedDailyLvr(poolState(market().pool, 86_400)), 0, "nothing left to lose once it has ended");
+});
+
+test("a pool seeded after its market was created quotes what PREDICT paid, not a rescale from the stale timestamp", () => {
+  // Measured on a local chain running PREDICT's own program. The pool was seeded with 300 USDC about
+  // 21 s after its market was created, so lastAccrualTs predates the reserves. Rescaling them from
+  // lastAccrualTs quoted 34.36 (market 6) and 4.88 (market 4); PREDICT paid 38.416 and 19.400.
+  const seeded = (lZero: number, endTs: number, openSecs: number) => ({
+    lZero, reserveYes: 300 * USDC, reserveNo: 300 * USDC, endTs, lastAccrualTs: endTs - openSecs,
+  });
+  const market6 = seeded(19_560_230.63, 1_796_306_024, 1499);
+  const out6 = quoteSwap(poolState(market6, market6.endTs - 1474), "usdcToYes", 20 * USDC).out;
+  assert.ok(Math.abs(out6 - 38_416_000) < 5_000, `quoted ${out6}`);
+  const market4 = seeded(28_732_002.958, 1_796_304_934, 720);
+  const out4 = quoteSwap(poolState(market4, market4.endTs - 680), "usdcToYes", 10 * USDC).out;
+  assert.ok(Math.abs(out4 - 19_400_000) < 5_000, `quoted ${out4}`);
 });
 
 test("buying then selling on the curve returns the input, fees aside", () => {

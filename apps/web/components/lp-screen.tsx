@@ -102,8 +102,11 @@ function Position({ market, now }: { market: MarketView; now: number }) {
   const amount = parsed && parsed > 0 ? parsed : 0;
   const invalid = input.trim() !== "" && parsed === null;
   // A deposit scales liquidity; the price holds. Shares are minted in proportion.
-  const growth = s && amount ? amount / Math.max(s.x, s.y) : 0;
-  const shareAfter = (share + growth) / (1 + growth);
+  // The first deposit into an empty pool has nothing to scale: it takes the whole pool.
+  const poolSize = s ? Math.max(s.x, s.y) : 0;
+  const empty = poolSize === 0;
+  const growth = s && amount && !empty ? amount / poolSize : 0;
+  const shareAfter = empty ? 1 : (share + growth) / (1 + growth);
 
   async function submit() {
     setProblem(null);
@@ -289,7 +292,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
               {amount > 0 && s && (
                 <dl>
                   <Row label="Pool share after (est.)">{prob(shareAfter, 2)}</Row>
-                  <Row label="LVR expected on this deposit, next 24 h">{usdc(-poolLvr * growth)} USDC</Row>
+                  <Row label="LVR expected on this deposit, next 24 h">{empty ? "—" : `${usdc(-poolLvr * growth)} USDC`}</Row>
                 </dl>
               )}
               {deposited && (
