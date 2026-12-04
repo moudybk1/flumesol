@@ -5,9 +5,12 @@
  * claim winnings, claim the LP Shield, and a rejected double claim.
  *
  *   RPC_URL=<endpoint> node scripts/e2e-lifecycle.ts
+ *   KEYS=live MINT=3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ RPC_URL=https://api.devnet.solana.com node scripts/e2e-lifecycle.ts
  *
  * Keys come from .keys/ (admin = the router's upgrade authority, devnet-relayer,
- * devnet-verifier, bot, human, lp); MINT is the collateral mint, defaulting to
+ * devnet-verifier, bot, human, lp). KEYS=live uses the keys scripts/devnet-setup.sh
+ * writes instead (devnet-relayer-live, devnet-verifier-live, arena-bot-live,
+ * arena-human-live). MINT is the collateral mint, defaulting to
  * .keys/local-usdc-mint.json. Every wallet needs SOL and the bot, human and LP
  * need USDC of that mint. The market ends 12 minutes after it is created (PREDICT
  * refuses much shorter ones), so a run takes about 13 minutes. Prints one line
@@ -41,7 +44,12 @@ if (!RPC) throw new Error("Set RPC_URL.");
 const conn = new Connection(RPC, "confirmed");
 const key = (name: string) =>
   Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(new URL(`../.keys/${name}.json`, import.meta.url), "utf8"))));
-const [admin, relayer, verifier, bot, human, lp] = ["admin", "devnet-relayer", "devnet-verifier", "bot", "human", "lp"].map(key);
+const live = process.env.KEYS === "live";
+const [admin, relayer, verifier, bot, human, lp] = (
+  live
+    ? ["admin", "devnet-relayer-live", "devnet-verifier-live", "arena-bot-live", "arena-human-live", "lp"]
+    : ["admin", "devnet-relayer", "devnet-verifier", "bot", "human", "lp"]
+).map(key);
 const mint = new PublicKey(process.env.MINT ?? key("local-usdc-mint").publicKey);
 const bn = (n: number | bigint) => new anchor.BN(n.toString());
 const ata = (m: any, owner: any) => spl.getAssociatedTokenAddressSync(m, owner, true);

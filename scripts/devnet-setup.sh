@@ -92,5 +92,6 @@ cat <<EOF
 Done. Program $PROGRAM on devnet; markets $((BASE + 1))-$((BASE + 3)), arena $((BASE + 10)) (control) and $((BASE + 11)) (Flume).
 Run the arena worker:  set -a; . .keys/arena.env; set +a; node workers/hft-arena/worker.ts
 Run the app:           cd apps/web && npm run dev
+Check it end to end:   KEYS=live MINT=$MINT RPC_URL=$RPC node scripts/e2e-lifecycle.ts
 For a faster RPC, put your OrbitFlare devnet URL in NEXT_PUBLIC_ORBITFLARE_DEVNET_RPC and RPC_URL.
 EOF

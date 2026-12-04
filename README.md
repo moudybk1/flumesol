@@ -81,17 +81,22 @@ Building the program needs Anchor 1.2.2 and the Solana CLI: `anchor build`.
 
 ## Deploying
 
-Devnet, from the repo root, with a funded keypair (about 3 SOL; the program is 370 KB):
+Devnet, from the repo root, after `anchor build`. Put about 5 devnet SOL in `.keys/admin.json` (it
+becomes the program's upgrade authority; the 370 KB program alone needs about 3), then:
 
 ```bash
-solana program deploy target/deploy/flume_router.so \
-  --program-id target/deploy/flume_router-keypair.json \
-  --keypair <admin keypair> -u devnet
+scripts/devnet-setup.sh
 ```
 
-Then create markets with `scripts/admin.ts` (usage at the top of the file) and fill in
-`apps/web/.env.local`. Mainnet is the same with real SOL and USDC; the rent is refundable with
-`solana program close` once the program is retired.
+It deploys the router, funds the relayer and arena wallets, takes test USDC from PREDICT's faucet,
+creates three trading markets plus the arena's control and Flume pools, and writes
+`apps/web/.env.local` and `.keys/arena.env`. Set `RPC_URL` first to use your own devnet RPC
+instead of the public one. When it finishes it prints the commands to start the arena worker, the
+app, and an end-to-end check against the deployed program.
+
+Mainnet is the same program with real SOL and USDC; create its markets with `scripts/admin.ts`
+(usage at the top of the file). The rent is refundable with `solana program close` once the
+program is retired.
 
 ## Known limits
 
