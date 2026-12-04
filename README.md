@@ -94,6 +94,23 @@ creates three trading markets plus the arena's control and Flume pools, and writ
 instead of the public one. When it finishes it prints the commands to start the arena worker, the
 app, and an end-to-end check against the deployed program.
 
+### Hosting on a VPS
+
+The app and the arena worker run together on one Ubuntu server (2 GB RAM or more), behind Caddy
+for HTTPS. Point a domain's A record at the server, check that `ssh root@<server ip>` works, then,
+after `scripts/devnet-setup.sh`:
+
+```bash
+deploy/deploy.sh root@<server ip> <domain> [branch]
+```
+
+It installs Node 22, Caddy and a firewall (SSH, 80 and 443 only), clones the branch (default
+`main`) to `/opt/flume`, copies `apps/web/.env.local`, `.keys/arena.env` and the arena's two
+wallets (never the admin key), builds, and runs both as systemd services
+([deploy/](deploy/)). Re-run it to update. One server keeps the in-memory rate limits correct;
+behind several instances they would need a shared store. The RPC URL in `.env.local` reaches the
+browser, so restrict its API key to your domain at the RPC provider.
+
 Mainnet is the same program with real SOL and USDC; create its markets with `scripts/admin.ts`
 (usage at the top of the file). The rent is refundable with `solana program close` once the
 program is retired.

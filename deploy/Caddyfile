@@ -1,0 +1,6 @@
+# Written to /etc/caddy/Caddyfile by deploy/remote.sh with your domain in place of
+# flume.example.com. Caddy gets and renews the HTTPS certificate itself. No `encode`:
+# Next.js already compresses, and compressing here can hold back the arena's live stream.
+flume.example.com {
+	reverse_proxy 127.0.0.1:3000
+}
