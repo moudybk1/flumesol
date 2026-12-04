@@ -16,7 +16,8 @@ const VERIFY_URL = "https://developer.worldcoin.org/api/v4/verify";
 interface WorldResult {
   protocol_version?: string;
   action?: string;
-  responses?: { nullifier?: string; signal_hash?: string }[];
+  environment?: string;
+  responses?: { nullifier?: unknown; signal_hash?: unknown }[];
 }
 
 export async function POST(req: Request) {
@@ -39,14 +40,34 @@ export async function POST(req: Request) {
 
   // One nullifier space only. Accepting 3.0 and 4.0 proofs side by side would
   // let one person hold two passes, so the widget asks for 3.0 and we insist.
-  const item = result.responses?.[0];
+  // Exactly one response: World's `success` covers the request as a whole, so
+  // with several, the nullifier we sign might not be the one World checked.
+  const responses = Array.isArray(result.responses) ? result.responses : [];
+  const item = responses.length === 1 ? responses[0] : undefined;
   const nullifier = worldNullifierBytes(item?.nullifier);
   if (result.protocol_version !== "3.0" || result.action !== WORLD_ID.action || !nullifier) {
-    return fail(401, "WORLD_ID_VERIFICATION_FAILED", "The proof is not a World ID 3.0 proof for this action.");
+    return fail(401, "WORLD_ID_VERIFICATION_FAILED", "The proof is not a single World ID 3.0 proof for this action.");
+  }
+  // Staging and sandbox proofs come from World's simulator, which mints identities freely.
+  if (cluster === "mainnet-beta" && result.environment !== "production") {
+    return fail(401, "WORLD_ID_VERIFICATION_FAILED", "Mainnet accepts production World ID proofs only.");
   }
   // The proof must have been generated for THIS wallet (signal = wallet address).
-  if (item?.signal_hash?.toLowerCase() !== hashSignal(wallet.toBase58()).toLowerCase()) {
+  const signalHash = typeof item?.signal_hash === "string" ? item.signal_hash.toLowerCase() : null;
+  if (signalHash !== hashSignal(wallet.toBase58()).toLowerCase()) {
     return fail(401, "WORLD_ID_VERIFICATION_FAILED", "The proof was generated for a different wallet.");
+  }
+
+  // Before asking World, so a person who already holds a pass, or a cluster
+  // that is not set up, does not use up a verification.
+  try {
+    const pass = await connectionFor(cluster).getAccountInfo(flumePassPda(flumeProgramFor(cluster), nullifier));
+    if (pass) {
+      return fail(409, "NULLIFIER_ALREADY_REGISTERED", "This World ID already has a Flume Pass bound to a wallet.");
+    }
+  } catch (e) {
+    if (e instanceof NotConfigured) return fail(503, "NOT_CONFIGURED", e.message, { missing: e.missing });
+    return fail(502, "RPC_ERROR", "Could not reach the Solana RPC to check for an existing pass.");
   }
 
   let verified: { success?: boolean; detail?: string; code?: string };
@@ -57,23 +78,15 @@ export async function POST(req: Request) {
       body: JSON.stringify(result),
       signal: AbortSignal.timeout(15_000),
     });
-    verified = await res.json().catch(() => ({}));
+    const parsed: unknown = await res.json().catch(() => null);
+    verified = parsed && typeof parsed === "object" ? (parsed as typeof verified) : {};
     if (!res.ok) verified.success = false;
   } catch {
     return fail(502, "WORLD_ID_UNREACHABLE", "World's verification service did not respond. Try again.");
   }
-  if (!verified.success) {
-    return fail(401, "WORLD_ID_VERIFICATION_FAILED", verified.detail ?? "World rejected the proof.");
-  }
-
-  try {
-    const pass = await connectionFor(cluster).getAccountInfo(flumePassPda(flumeProgramFor(cluster), nullifier));
-    if (pass) {
-      return fail(409, "NULLIFIER_ALREADY_REGISTERED", "This World ID already has a Flume Pass bound to a wallet.");
-    }
-  } catch (e) {
-    if (e instanceof NotConfigured) return fail(503, "NOT_CONFIGURED", e.message, { missing: e.missing });
-    return fail(502, "RPC_ERROR", "Could not reach the Solana RPC to check for an existing pass.");
+  if (verified.success !== true) {
+    const detail = typeof verified.detail === "string" ? verified.detail : "World rejected the proof.";
+    return fail(401, "WORLD_ID_VERIFICATION_FAILED", detail);
   }
 
   return ok(attest(verifier, wallet, nullifier));

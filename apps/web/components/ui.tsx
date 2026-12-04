@@ -37,9 +37,7 @@ export function Icon({ name, className = "" }: { name: keyof typeof ICONS; class
 /** A channel is always named in words next to its colour. */
 export function ChannelTag({ lane, className = "" }: { lane: "verified" | "public"; className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 font-medium ${lane === "verified" ? "text-verified" : "text-public"} ${className}`}
-    >
+    <span className={`chip ${lane === "verified" ? "bg-mint" : "bg-amber"} ${className}`}>
       <Icon name={lane} />
       {lane === "verified" ? "Verified Channel" : "Public Channel"}
     </span>
@@ -63,7 +61,7 @@ export function Row({
   hint?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-line py-2 last:border-b-0">
+    <div className="flex items-baseline justify-between gap-4 border-b border-line py-2.5 last:border-b-0">
       <dt className={`min-w-0 ${strong ? "font-semibold text-ink" : "text-dim"}`}>
         {label}
         {hint && <span className="mt-0.5 block text-xs font-normal text-faint">{hint}</span>}
@@ -74,14 +72,14 @@ export function Row({
 }
 
 const TONES = {
-  neutral: "border-line-strong bg-raised text-dim",
-  verified: "border-verified/40 bg-verified/8 text-ink",
-  public: "border-public/40 bg-public/8 text-ink",
-  danger: "border-danger/50 bg-danger/8 text-ink",
-  iris: "border-iris/40 bg-iris/8 text-ink",
+  neutral: "bg-raised",
+  verified: "bg-mint-soft",
+  public: "bg-amber-soft",
+  danger: "bg-coral-soft",
+  iris: "bg-raised",
 } as const;
 
-/** An inline message. Full border and a tint; the title carries the tone. */
+/** An inline message: a flat tinted field with a plum outline. The title carries the tone. */
 export function Notice({
   tone = "neutral",
   title,
@@ -96,7 +94,7 @@ export function Notice({
   className?: string;
 }) {
   return (
-    <div role={role} className={`rounded-xs border px-3 py-2.5 ${TONES[tone]} ${className}`}>
+    <div role={role} className={`rounded-xl border-[1.5px] border-ink px-3.5 py-3 ${TONES[tone]} ${className}`}>
       {title && <p className="font-semibold text-ink">{title}</p>}
       {children && <div className={`text-dim ${title ? "mt-1" : ""}`}>{children}</div>}
     </div>
@@ -108,7 +106,7 @@ export interface SegmentOption<T extends string> {
   label: React.ReactNode;
 }
 
-/** A radio group drawn as joined segments. Arrow keys move the selection. */
+/** A radio group drawn as one pill with a plum thumb. Arrow keys move the selection. */
 export function Segmented<T extends string>({
   name,
   legend,
@@ -127,11 +125,11 @@ export function Segmented<T extends string>({
   return (
     <fieldset className={className}>
       <legend className="sr-only">{legend}</legend>
-      <div className="grid auto-cols-fr grid-flow-col gap-px overflow-hidden rounded-xs border border-line-strong bg-line-strong">
+      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-full border-[1.5px] border-ink bg-panel p-1">
         {options.map((o) => (
           <label
             key={o.value}
-            className="flex min-h-10 cursor-pointer items-center justify-center gap-2 bg-canvas px-3 font-medium text-faint transition-colors duration-150 hover:bg-raised hover:text-ink has-checked:bg-line-strong has-checked:font-semibold has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-citron"
+            className="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-full px-3 font-semibold text-dim transition-colors duration-150 hover:bg-raised hover:text-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
           >
             <input
               type="radio"
@@ -180,10 +178,19 @@ export const PHASE_LABEL = {
 export interface Problem {
   title: string;
   message: string;
+  /** A transaction that was sent: rejected on chain, or not confirmed in time. */
+  signature?: string;
+  /** The cluster it was sent to, which may no longer be the selected one. */
+  cluster?: Cluster;
 }
 
 /** Any thrown value as a title and a sentence. */
 export function problemOf(e: unknown): Problem {
-  const err = e as { title?: string; message?: string };
-  return { title: err?.title ?? "Something went wrong", message: err?.message ?? String(e) };
+  const err = e as { title?: string; message?: string; signature?: string; cluster?: Cluster };
+  return {
+    title: err?.title ?? "Something went wrong",
+    message: err?.message ?? String(e),
+    signature: err?.signature,
+    cluster: err?.cluster,
+  };
 }

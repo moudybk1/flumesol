@@ -32,12 +32,14 @@ function ClaimRow({
   const { cluster } = useFlume();
   const [phase, setPhase] = useState<Phase | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [result, setResult] = useState<{ signature: string | null; amount: number | null } | null>(null);
+  // The cluster the claim went to, so its link survives a cluster switch.
+  const [result, setResult] = useState<{ signature: string | null; amount: number | null; cluster: typeof cluster } | null>(null);
   const run = async () => {
     setProblem(null);
     setPhase("checking");
     try {
-      setResult(await onClaim(setPhase));
+      const sentTo = cluster;
+      setResult({ ...(await onClaim(setPhase)), cluster: sentTo });
     } catch (e) {
       setProblem(problemOf(e));
     } finally {
@@ -60,7 +62,7 @@ function ClaimRow({
             <span className="text-ink">
               {done ?? (result?.amount != null ? `${usdc(result.amount)} USDC paid` : "Claimed")}
             </span>
-            {result?.signature && <TxLink signature={result.signature} cluster={cluster} />}
+            {result?.signature && <TxLink signature={result.signature} cluster={result.cluster} />}
           </p>
         ) : (
           <button type="button" className="btn btn-quiet min-h-9" disabled={disabled || phase !== null} onClick={run}>
@@ -84,7 +86,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
   const [input, setInput] = useState("");
   const [phase, setPhase] = useState<Phase | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [deposited, setDeposited] = useState<{ amount: number; signature: string | null } | null>(null);
+  const [deposited, setDeposited] = useState<{ amount: number; signature: string | null; cluster: typeof cluster } | null>(null);
 
   const router = market.router!;
   const s = now ? poolState(market.pool, now) : null;
@@ -112,9 +114,10 @@ function Position({ market, now }: { market: MarketView; now: number }) {
     setProblem(null);
     setDeposited(null);
     setPhase("checking");
+    const sentTo = cluster;
     try {
       const signature = await deposit(market, amount, setPhase);
-      setDeposited({ amount, signature });
+      setDeposited({ amount, signature, cluster: sentTo });
       setInput("");
     } catch (e) {
       setProblem(problemOf(e));
@@ -297,7 +300,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
               )}
               {deposited && (
                 <Notice tone="verified" role="status" title={`Deposited ${usdc(deposited.amount)} USDC`}>
-                  {deposited.signature ? <TxLink signature={deposited.signature} cluster={cluster} /> : "Simulated. No transaction was sent."}
+                  {deposited.signature ? <TxLink signature={deposited.signature} cluster={deposited.cluster} /> : "Simulated. No transaction was sent."}
                 </Notice>
               )}
               {problem && (

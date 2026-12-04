@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { RpContext } from "@worldcoin/idkit";
 import { WORLD_ID } from "@/lib/config";
@@ -31,7 +31,7 @@ const STEP_LABEL: Record<Exclude<Step, "idle">, string> = {
  * the relayer. `saving` is what the pass would take off the order on screen.
  */
 export function VerifyPanel({ market, saving }: { market: MarketView; saving: number }) {
-  const { mode, cluster, publicKey, register, setWalletMenu } = useFlume();
+  const { mode, cluster, publicKey, register, setWalletMenu, refresh } = useFlume();
   const [step, setStep] = useState<Step>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
   /** An attestation the relayer could not sponsor; the trader may pay the rent. */
@@ -43,6 +43,23 @@ export function VerifyPanel({ market, saving }: { market: MarketView; saving: nu
   const wallet = publicKey?.toBase58() ?? null;
   const busy = step !== "idle";
 
+  // The panel unmounts once the pass shows up. Ask again until it does; if the
+  // RPC still has not shown it after 20 s, let the user go on rather than spin.
+  useEffect(() => {
+    if (step !== "loading-pass") return;
+    let tries = 0;
+    const id = setInterval(() => {
+      if (++tries <= 10) return refresh();
+      clearInterval(id);
+      setStep("idle");
+      setProblem({
+        title: "Pass not showing yet",
+        message: "The registration landed, but the RPC has not returned the pass yet. Reload the page in a moment.",
+      });
+    }, 2000);
+    return () => clearInterval(id);
+  }, [step, refresh]);
+
   async function registerWith(att: Attestation, selfPay: boolean) {
     setProblem(null);
     setUnsponsored(null);
@@ -51,7 +68,7 @@ export function VerifyPanel({ market, saving }: { market: MarketView; saving: nu
       setStep("loading-pass");
     } catch (e) {
       setStep("idle");
-      if (e instanceof ApiFailure && e.code === "RELAYER_PAUSED") setUnsponsored(att);
+      if (e instanceof ApiFailure && (e.code === "RELAYER_PAUSED" || e.code === "RATE_LIMITED")) setUnsponsored(att);
       else setProblem(problemOf(e));
     }
   }
@@ -127,21 +144,22 @@ export function VerifyPanel({ market, saving }: { market: MarketView; saving: nu
             <button type="button" className="btn btn-quiet mt-3 w-full" disabled={busy} onClick={startWorldId}>
               {busy ? STEP_LABEL[step] : "Verify with World ID"}
             </button>
-          ) : (
+          ) : cluster === "devnet" ? null : (
             <Notice className="mt-3" title="World ID is not configured">
               Set <code className="num">NEXT_PUBLIC_WLD_APP_ID</code>, <code className="num">WLD_RP_ID</code> and{" "}
               <code className="num">WLD_RP_SIGNING_KEY</code> to enable verification here.
             </Notice>
           )}
           {cluster === "devnet" && (
-            <button
-              type="button"
-              className="link mt-3 block w-full text-center text-xs disabled:text-faint"
-              disabled={busy}
-              onClick={startSandbox}
-            >
-              {busy && !WORLD_ID.ready ? STEP_LABEL[step] : "Devnet: use a sandbox pass instead"}
-            </button>
+            <>
+              <button type="button" className="btn btn-quiet mt-2 w-full" disabled={busy} onClick={startSandbox}>
+                {busy && !WORLD_ID.ready ? STEP_LABEL[step] : "Judge sandbox: simulate a verified human"}
+              </button>
+              <p className="mt-1.5 text-xs text-faint">
+                Devnet only. Our sandbox verifier attests this wallet without a World ID scan; mainnet markets do not
+                accept it.
+              </p>
+            </>
           )}
           <p className="mt-2 text-xs text-faint">Free, once. The relayer pays the network fee and the account rent.</p>
         </>

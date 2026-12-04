@@ -90,32 +90,58 @@ async function send(
   tx: VersionedTransaction,
   blockhash: string,
   lastValidBlockHeight: number,
+  skipPreflight = false,
 ): Promise<string> {
   ctx.onPhase?.("signing");
   const signed = await ctx.signTransaction(tx);
   ctx.onPhase?.("confirming");
-  const signature = await ctx.connection.sendRawTransaction(signed.serialize(), { maxRetries: 3 });
-  const res = await ctx.connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+  const signature = await ctx.connection.sendRawTransaction(signed.serialize(), { maxRetries: 3, skipPreflight });
+  let res;
+  try {
+    res = await ctx.connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+  } catch {
+    // The wait gave up (block height passed, socket dropped), which does not mean
+    // the transaction did not land: ask the cluster before telling the user anything.
+    const status = (await ctx.connection.getSignatureStatuses([signature], { searchTransactionHistory: true }).catch(() => null))
+      ?.value[0];
+    if (!status || (!status.err && status.confirmationStatus === "processed")) {
+      const err = new TxError(
+        "Not confirmed",
+        "The network did not confirm it in time, and it may still land. Check the explorer before sending it again.",
+      );
+      err.signature = signature;
+      err.cluster = ctx.cfg.cluster;
+      throw err;
+    }
+    if (!status.err) return signature;
+    res = { value: { err: status.err } };
+  }
   if (res.value.err) {
     const info = await ctx.connection
       .getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 })
       .catch(() => null);
-    throw (
+    const err =
       explainLogs(info?.meta?.logMessages, programs(ctx.cfg)) ??
-      new TxError("Transaction failed", `It landed, but the program rejected it (${JSON.stringify(res.value.err)}).`)
-    );
+      new TxError("Transaction failed", `It landed, but the program rejected it (${JSON.stringify(res.value.err)}).`);
+    err.signature = signature;
+    err.cluster = ctx.cfg.cluster;
+    throw err;
   }
   return signature;
 }
 
-/** Build, dry-run, sign, send, confirm. Returns the signature. */
-async function run(ctx: LiveCtx, instructions: TransactionInstruction[]): Promise<string> {
+/**
+ * Build, dry-run, sign, send, confirm. Returns the signature. `landRejected`
+ * skips the dry-run so a doomed order is sent anyway and its rejection lands on
+ * chain with a signature: only for the devnet demo of the limits.
+ */
+async function run(ctx: LiveCtx, instructions: TransactionInstruction[], landRejected = false): Promise<string> {
   try {
     ctx.onPhase?.("checking");
     const alt = ctx.cfg.altAddress ? pk(ctx.cfg.altAddress) : null;
     const built = await buildV0(ctx.connection, ctx.wallet, instructions, alt);
-    await simulateOrThrow(ctx.connection, built.tx, programs(ctx.cfg));
-    return await send(ctx, built.tx, built.blockhash, built.lastValidBlockHeight);
+    if (!landRejected) await simulateOrThrow(ctx.connection, built.tx, programs(ctx.cfg));
+    return await send(ctx, built.tx, built.blockhash, built.lastValidBlockHeight, landRejected);
   } catch (e) {
     throw explainError(e, programs(ctx.cfg));
   }
@@ -155,10 +181,12 @@ export interface SwapOrder {
   dir: Direction;
   amountIn: number;
   minOutput: number;
-  /** The YES price the quote was computed at; `swap_public` prices its surcharge from it. */
+  /** The YES price the quote was computed at. The program prices its surcharge from its own reading; this argument is not used for it. */
   currentYesBps: number;
   /** Address of the trader's FlumePass; required on the Verified Channel. */
   flumePass?: string | null;
+  /** Devnet demo: send without the dry-run so the program's rejection lands on chain. */
+  landRejected?: boolean;
 }
 
 export function swap(ctx: LiveCtx, market: MarketView, o: SwapOrder): Promise<string> {
@@ -184,7 +212,8 @@ export function swap(ctx: LiveCtx, market: MarketView, o: SwapOrder): Promise<st
     o.lane === "verified"
       ? swapVerifiedIx({ ...p, flumePass: pk(o.flumePass!) })
       : swapPublicIx({ ...p, currentYesBps: o.currentYesBps });
-  return run(ctx, withSwapPreamble(ctx.wallet, m, [ix]));
+  const landRejected = Boolean(o.landRejected) && ctx.cfg.cluster === "devnet";
+  return run(ctx, withSwapPreamble(ctx.wallet, m, [ix]), landRejected);
 }
 
 /** Refuse to sign anything from the relayer that is not exactly a pass registration. */

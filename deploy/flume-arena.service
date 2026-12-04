@@ -1,0 +1,19 @@
+[Unit]
+Description=Flume HFT arena worker (devnet)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=flume
+WorkingDirectory=/opt/flume
+EnvironmentFile=/opt/flume/.keys/arena.env
+# Port 8787 is closed by the firewall; only the web app on this machine calls it.
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning workers/hft-arena/worker.ts
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

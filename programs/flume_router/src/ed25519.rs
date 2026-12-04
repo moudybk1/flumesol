@@ -11,13 +11,16 @@ use crate::state::FlumeError;
 
 pub const ED25519_PROGRAM_ID: Pubkey = pubkey!("Ed25519SigVerify111111111111111111111111111");
 pub const REGISTRATION_PREFIX: &[u8; 12] = b"FLUME_REG_V1";
+/// A different prefix for rebinds, so a registration attestation can never move a pass.
+pub const REBIND_PREFIX: &[u8; 12] = b"FLUME_REBIND";
 pub const ATTESTATION_LEN: usize = 12 + 32 + 32 + 8;
 
-/// The 84 bytes the verifier signs: "FLUME_REG_V1" || wallet || nullifier_hash || expiry_ts (i64 LE).
+/// The 84 bytes the verifier signs: prefix || wallet || nullifier_hash || expiry_ts (i64 LE),
+/// with `REGISTRATION_PREFIX` or `REBIND_PREFIX`.
 /// Binding the wallet stops a sniffed attestation being used for another wallet.
-pub fn attestation_message(wallet: &Pubkey, nullifier_hash: &[u8; 32], expiry_ts: i64) -> [u8; ATTESTATION_LEN] {
+pub fn attestation_message(prefix: &[u8; 12], wallet: &Pubkey, nullifier_hash: &[u8; 32], expiry_ts: i64) -> [u8; ATTESTATION_LEN] {
     let mut msg = [0u8; ATTESTATION_LEN];
-    msg[..12].copy_from_slice(REGISTRATION_PREFIX);
+    msg[..12].copy_from_slice(prefix);
     msg[12..44].copy_from_slice(wallet.as_ref());
     msg[44..76].copy_from_slice(nullifier_hash);
     msg[76..].copy_from_slice(&expiry_ts.to_le_bytes());

@@ -13,6 +13,7 @@ pub const AUTHORITY_SEED: &[u8] = b"authority";
 pub const TELEMETRY_SEED: &[u8] = b"telemetry";
 pub const PASS_SEED: &[u8] = b"flume_pass";
 pub const CLAIMED_SEED: &[u8] = b"claimed";
+pub const SHIELD_SEED: &[u8] = b"shield";
 
 pub const DEFAULT_HUMAN_SIZE_CAP: u64 = 250_000_000;
 pub const DEFAULT_HUMAN_HOURLY_CAP: u64 = 1_000_000_000;
@@ -22,6 +23,8 @@ pub const DEFAULT_HUMAN_COOLDOWN_SECS: i64 = 20;
 pub const HOUR_SECS: i64 = 3_600;
 pub const DAY_SECS: i64 = 86_400;
 pub const REBIND_TIMELOCK_SECS: i64 = 86_400;
+/// After resolution, LPs have this long to claim before `close_out_market` may sweep what is left.
+pub const CLAIM_WINDOW_SECS: i64 = 30 * DAY_SECS;
 
 /// Router configuration and accounting for one PREDICT market. 202 bytes.
 #[account]
@@ -41,7 +44,7 @@ pub struct FlumeConfig {
     /// `creator_usdc` balance the router has accounted for.
     pub tracked_vault_balance: u64,
     /// USDC LPs can claim after resolution. Never decremented: every LP is
-    /// paid its share of the same total.
+    /// paid its share of the same total; `ShieldSnapshot.paid` tracks the payouts.
     pub lp_shield_pool: u64,
     /// USDC available to fund entry boosts.
     pub human_rebate_surplus: u64,
@@ -94,11 +97,26 @@ pub struct LpShieldClaimed {
     pub claimed: bool,
 }
 
+/// Taken by `resolve_market_admin`, one per market. LPs can withdraw from PREDICT
+/// after resolution, which burns shares; dividing by the live total would let the
+/// last claimants take more than the pool. 41 bytes.
+#[account]
+#[derive(InitSpace)]
+pub struct ShieldSnapshot {
+    /// PREDICT `total_lp_shares` at resolution.
+    pub total_lp_shares: u128,
+    /// LP Shield paid out so far; never more than `FlumeConfig.lp_shield_pool`.
+    pub paid: u64,
+    pub resolved_ts: i64,
+    pub bump: u8,
+}
+
 const _: () = {
     assert!(8 + FlumeConfig::INIT_SPACE == 202);
     assert!(8 + FlumePass::INIT_SPACE == 165);
     assert!(8 + FlumeTelemetry::INIT_SPACE == 99);
     assert!(8 + LpShieldClaimed::INIT_SPACE == 9);
+    assert!(8 + ShieldSnapshot::INIT_SPACE == 41);
 };
 
 #[error_code]
@@ -129,6 +147,8 @@ pub enum FlumeError {
     RebindTimelockActive, // 6011
     #[msg("Unauthorized admin caller")]
     UnauthorizedAdmin, // 6012
+    #[msg("LPs can still claim the LP Shield: the claim window has not closed")]
+    ClaimWindowOpen, // 6013
 }
 
 // Events named in master pack 08 §3 for the indexer. Amounts are micro-USDC.
@@ -183,6 +203,14 @@ pub struct LpShieldClaimedEvent {
 
 /// Not in the master pack. `protocol_treasury_accrued` returns to 0 on a
 /// withdrawal, so this is the only record of what the treasury has earned in total.
+#[event]
+pub struct MarketClosedOutEvent {
+    pub market: Pubkey,
+    pub destination: Pubkey,
+    /// Unclaimed LP Shield, unspent rebate surplus and treasury, all swept.
+    pub amount: u64,
+}
+
 #[event]
 pub struct TreasuryWithdrawnEvent {
     pub market: Pubkey,

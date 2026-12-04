@@ -1,6 +1,8 @@
 # dependencies and build output
 node_modules/
-target/
+# target/ is build output, except the IDL: scripts/admin.ts and the arena worker read it
+target/*
+!target/idl/
 .next/
 out/
 *.tsbuildinfo
@@ -20,3 +22,6 @@ id.json
 
 # the extracted flume-master-pack/ folder is committed instead
 flume-master-pack.zip
+
+# local keypairs (runbook .keys/ folder)
+.keys/

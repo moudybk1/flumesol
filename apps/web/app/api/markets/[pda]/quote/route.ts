@@ -28,13 +28,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ pda: string }> 
   if (!Number.isSafeInteger(amountIn) || amountIn <= 0) {
     return fail(400, "INVALID_AMOUNT", "amountInMicro must be a positive integer of raw 6-dp units.");
   }
+  const walletParam = q.get("wallet");
+  const wallet = walletParam ? parsePubkey(walletParam) : null;
+  if (walletParam && !wallet) return fail(400, "INVALID_WALLET", "wallet is not a valid Solana address.");
 
   try {
     const { markets, slot, fetchedAt } = await loadMarkets(cluster);
     const market = markets.find((m) => m.pda === pda);
     if (!market?.router) return fail(404, "MARKET_NOT_FOUND", "No Flume-wrapped market at this address.");
 
-    const wallet = parsePubkey(q.get("wallet"));
     const found = wallet ? await findPass(cluster, wallet) : null;
     const pass: PassState = found ?? EMPTY_PASS;
 

@@ -86,8 +86,7 @@ worker serves the same two paths:
 
 ## Not in this folder
 
-The `flume_router` Anchor program, the arena worker that sends the devnet
-attack transactions, and the Postgres indexer. Until the program is deployed
-the live paths (transactions, relayer, World ID registration) cannot be
-exercised end to end; the simulation and the checks in `npm test` cover the
-pricing and the rules.
+The `flume_router` Anchor program (`../../programs`), the arena worker that
+sends the devnet attack transactions (`../../workers/hft-arena`), and the admin
+and end-to-end scripts (`../../scripts`). There is no Postgres indexer: `/stats`
+reads every figure from chain accounts.

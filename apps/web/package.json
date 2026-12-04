@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/flume.test.ts",
+    "test": "node --test lib/flume.test.ts lib/server/server.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

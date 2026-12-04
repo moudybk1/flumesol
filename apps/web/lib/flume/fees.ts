@@ -122,8 +122,11 @@ export function surchargeBps(
 export const priceToBps = (price: number) => Math.round(price * BPS);
 
 /** Volume already used in the pass's current hourly window. */
-export const hourVolumeUsed = (pass: PassState, now: number) =>
-  now - pass.hourWindowStart >= 3600 ? 0 : pass.hourWindowVolume;
+/** Volume still counted against the hourly cap: it drains linearly over the hour since the last USDC-in order. */
+export function hourVolumeUsed(pass: PassState, now: number): number {
+  const elapsed = Math.max(0, now - pass.hourWindowStart);
+  return elapsed >= 3600 ? 0 : Math.floor((pass.hourWindowVolume * (3600 - elapsed)) / 3600);
+}
 
 /** Boost already claimed in the pass's current 24h window. */
 export const dayBonusUsed = (pass: PassState, now: number) =>

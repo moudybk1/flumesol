@@ -1,0 +1,2637 @@
+{
+  "address": "98CrLggFSq6yXasvQp41dAFhS2hRbu8okcaPGq6xmQzX",
+  "metadata": {
+    "name": "flume_router",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Flume: dual-channel router in front of PREDICT pm-AMM markets"
+  },
+  "instructions": [
+    {
+      "name": "claim_lp_shield",
+      "docs": [
+        "Pay an LP its share of the LP Shield pool, once, after resolution:",
+        "`lp_shield_pool * lp_shares / total_lp_shares at resolution`, and never",
+        "more in total than the pool."
+      ],
+      "discriminator": [
+        145,
+        87,
+        89,
+        29,
+        51,
+        143,
+        56,
+        44
+      ],
+      "accounts": [
+        {
+          "name": "lp_owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "flume_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  117,
+                  109,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "market"
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "lp_position"
+        },
+        {
+          "name": "snapshot",
+          "docs": [
+            "Exists once the market is resolved."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  104,
+                  105,
+                  101,
+                  108,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claimed",
+          "docs": [
+            "Creating this is what stops a second claim."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "lp_owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "lp_owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_out_market",
+      "docs": [
+        "Once the claim window after resolution has closed, sweep everything left in",
+        "the vault (unclaimed LP Shield, unspent rebate surplus, treasury) to",
+        "`destination_usdc`. Admin only. Without it, a resolved market's surplus",
+        "would be stuck: nothing can spend it once PREDICT stops taking swaps."
+      ],
+      "discriminator": [
+        38,
+        160,
+        255,
+        175,
+        9,
+        105,
+        149,
+        33
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "flume_config",
+          "writable": true
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "snapshot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  104,
+                  105,
+                  101,
+                  108,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "destination_usdc",
+          "docs": [
+            "Not the vault itself: Anchor rejects the same account passed twice as writable."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_flume_market",
+      "docs": [
+        "Create a PREDICT market whose `authority` is this router's 0-byte PDA,",
+        "so the creator half of every swap fee lands in the router's vault.",
+        "",
+        "Only the program's upgrade authority may call this. A FlumePass is",
+        "global, and any market's `verifier_pubkey` can mint one, so letting",
+        "anyone create a market would let anyone forge passes."
+      ],
+      "discriminator": [
+        168,
+        37,
+        99,
+        38,
+        226,
+        106,
+        15,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Pays every rent in this instruction and becomes `FlumeConfig.admin`."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "flume_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  117,
+                  109,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority_signer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "collateral_mint"
+        },
+        {
+          "name": "yes_mint",
+          "writable": true
+        },
+        {
+          "name": "no_mint",
+          "writable": true
+        },
+        {
+          "name": "market_vault",
+          "writable": true
+        },
+        {
+          "name": "yes_metadata",
+          "writable": true
+        },
+        {
+          "name": "no_metadata",
+          "writable": true
+        },
+        {
+          "name": "creator_usdc",
+          "docs": [
+            "The router's fee vault. `init_if_needed`: anyone can create an",
+            "associated token account, so one made in advance must not block creation."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "predict_program",
+          "address": "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"
+        },
+        {
+          "name": "token_metadata_program"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "rent",
+          "address": "SysvarRent111111111111111111111111111111111"
+        },
+        {
+          "name": "program",
+          "address": "98CrLggFSq6yXasvQp41dAFhS2hRbu8okcaPGq6xmQzX"
+        },
+        {
+          "name": "program_data"
+        }
+      ],
+      "args": [
+        {
+          "name": "market_id",
+          "type": "u64"
+        },
+        {
+          "name": "end_ts",
+          "type": "i64"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "initial_price_bps",
+          "type": "u16"
+        },
+        {
+          "name": "verifier_pubkey",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "seed_rent_lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "finalize_rebind",
+      "docs": [
+        "Complete a rebind once its timelock has passed. Signed by the pending wallet."
+      ],
+      "discriminator": [
+        126,
+        255,
+        92,
+        107,
+        97,
+        125,
+        185,
+        39
+      ],
+      "accounts": [
+        {
+          "name": "new_wallet",
+          "signer": true
+        },
+        {
+          "name": "flume_pass",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "fund_rebate_surplus",
+      "docs": [
+        "Add USDC to a market's human rebate surplus, all of it. A plain token",
+        "transfer into the vault would be booked 80/20 like a bypass fee instead."
+      ],
+      "discriminator": [
+        207,
+        178,
+        22,
+        69,
+        68,
+        102,
+        225,
+        76
+      ],
+      "accounts": [
+        {
+          "name": "funder",
+          "signer": true
+        },
+        {
+          "name": "flume_config",
+          "writable": true
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config.market",
+                "account": "FlumeConfig"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "funder_usdc",
+          "writable": true
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "register_flume_pass",
+      "docs": [
+        "Bind a World ID nullifier to `trader`, once. Must directly follow the",
+        "Ed25519 instruction carrying the verifier's attestation."
+      ],
+      "discriminator": [
+        82,
+        50,
+        142,
+        166,
+        106,
+        5,
+        121,
+        206
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "The relayer, or the trader paying their own rent."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "trader",
+          "signer": true
+        },
+        {
+          "name": "flume_config"
+        },
+        {
+          "name": "flume_pass",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  117,
+                  109,
+                  101,
+                  95,
+                  112,
+                  97,
+                  115,
+                  115
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nullifier_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "ix_sysvar",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nullifier_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "expiry_ts",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "request_rebind",
+      "docs": [
+        "Start moving a FlumePass to `new_wallet`. Needs a fresh attestation",
+        "binding this nullifier to the new wallet, and takes effect 24 hours",
+        "later through `finalize_rebind`. A new request replaces a pending one.",
+        "The attestation carries `REBIND_PREFIX`, so a registration attestation",
+        "cannot start a rebind."
+      ],
+      "discriminator": [
+        175,
+        114,
+        194,
+        47,
+        69,
+        94,
+        245,
+        239
+      ],
+      "accounts": [
+        {
+          "name": "new_wallet",
+          "signer": true
+        },
+        {
+          "name": "flume_config"
+        },
+        {
+          "name": "flume_pass",
+          "writable": true
+        },
+        {
+          "name": "ix_sysvar",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expiry_ts",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "resolve_market_admin",
+      "docs": [
+        "Resolve the PREDICT market as its authority. `winning_side`: 1 = YES, 2 = NO."
+      ],
+      "discriminator": [
+        217,
+        170,
+        181,
+        169,
+        93,
+        52,
+        2,
+        104
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "docs": [
+            "Pays the snapshot's rent."
+          ],
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "flume_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  117,
+                  109,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "creator_usdc",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "predict_program",
+          "address": "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"
+        },
+        {
+          "name": "snapshot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  104,
+                  105,
+                  101,
+                  108,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "winning_side",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "swap_public",
+      "docs": [
+        "Public Channel: open to anyone. A USDC buy that worsens the pool's skew",
+        "pays a surcharge priced from how fast the price has been moving.",
+        "",
+        "`current_yes_bps` is the price the caller quoted at. The surcharge is",
+        "priced from the pool's own reserves instead: a caller-supplied price",
+        "would let a bot name 50% and pay nothing. `min_output` still bounds",
+        "what the trader accepts if the price moved since the quote."
+      ],
+      "discriminator": [
+        47,
+        74,
+        247,
+        155,
+        109,
+        21,
+        246,
+        171
+      ],
+      "accounts": [
+        {
+          "name": "trader",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "flume_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  117,
+                  109,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "yes_mint",
+          "writable": true
+        },
+        {
+          "name": "no_mint",
+          "writable": true
+        },
+        {
+          "name": "market_vault",
+          "writable": true
+        },
+        {
+          "name": "trader_usdc",
+          "writable": true
+        },
+        {
+          "name": "trader_yes",
+          "writable": true
+        },
+        {
+          "name": "trader_no",
+          "writable": true
+        },
+        {
+          "name": "dao_usdc",
+          "docs": [
+            "PREDICT validates the address; read here only to measure its fee."
+          ],
+          "writable": true
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "predict_program",
+          "address": "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "direction",
+          "type": "u8"
+        },
+        {
+          "name": "amount_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_output",
+          "type": "u64"
+        },
+        {
+          "name": "current_yes_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "swap_verified",
+      "docs": [
+        "Verified Channel: rate-limited per human, PREDICT's creator fee returned",
+        "in the same transaction, plus a capped boost on entries."
+      ],
+      "discriminator": [
+        242,
+        176,
+        40,
+        89,
+        169,
+        204,
+        17,
+        118
+      ],
+      "accounts": [
+        {
+          "name": "trader",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "flume_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  117,
+                  109,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "flume_pass",
+          "writable": true
+        },
+        {
+          "name": "market",
+          "writable": true
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "yes_mint",
+          "writable": true
+        },
+        {
+          "name": "no_mint",
+          "writable": true
+        },
+        {
+          "name": "market_vault",
+          "writable": true
+        },
+        {
+          "name": "trader_usdc",
+          "writable": true
+        },
+        {
+          "name": "trader_yes",
+          "writable": true
+        },
+        {
+          "name": "trader_no",
+          "writable": true
+        },
+        {
+          "name": "dao_usdc",
+          "docs": [
+            "PREDICT validates the address; read here only to measure its fee."
+          ],
+          "writable": true
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "predict_program",
+          "address": "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y"
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "direction",
+          "type": "u8"
+        },
+        {
+          "name": "amount_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_output",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "sweep_stray_fees",
+      "docs": [
+        "Move fees that a direct PREDICT swap paid into a token account the",
+        "authority PDA owns other than its vault. PREDICT only checks that",
+        "`creator_usdc` belongs to the market authority, so a bot can name a",
+        "second account the router never reads; measured against PREDICT's own",
+        "program. Not in the master pack. Permissionless: it can only move this",
+        "market's collateral from the PDA's own account into the PDA's vault,",
+        "where it is booked like any bypass fee, 80% LP Shield and 20% surplus."
+      ],
+      "discriminator": [
+        52,
+        123,
+        200,
+        114,
+        184,
+        216,
+        114,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "flume_config",
+          "writable": true
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config.market",
+                "account": "FlumeConfig"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "stray_usdc",
+          "docs": [
+            "Any account of the collateral mint that the authority PDA owns. Naming",
+            "the vault itself fails Anchor's duplicate-mutable-account check (2040)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "withdraw_treasury",
+      "docs": [
+        "Pay the whole protocol treasury to `destination_usdc`. Admin only.",
+        "The LP Shield pool and the rebate surplus stay in the vault."
+      ],
+      "discriminator": [
+        40,
+        63,
+        122,
+        158,
+        144,
+        216,
+        83,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "flume_config",
+          "writable": true
+        },
+        {
+          "name": "authority_signer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "telemetry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  101,
+                  108,
+                  101,
+                  109,
+                  101,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "flume_config.market",
+                "account": "FlumeConfig"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_mint",
+          "relations": [
+            "flume_config"
+          ]
+        },
+        {
+          "name": "creator_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "authority_signer"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "collateral_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "destination_usdc",
+          "docs": [
+            "Any account of the collateral mint the admin names. Not the vault, which",
+            "would zero the treasury and leave the USDC unbooked: Anchor rejects the",
+            "same account passed twice as writable (ConstraintDuplicateMutableAccount)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "FlumeConfig",
+      "discriminator": [
+        179,
+        205,
+        25,
+        217,
+        65,
+        63,
+        128,
+        234
+      ]
+    },
+    {
+      "name": "FlumePass",
+      "discriminator": [
+        106,
+        16,
+        20,
+        75,
+        12,
+        83,
+        210,
+        98
+      ]
+    },
+    {
+      "name": "FlumeTelemetry",
+      "discriminator": [
+        14,
+        243,
+        202,
+        33,
+        46,
+        81,
+        30,
+        101
+      ]
+    },
+    {
+      "name": "LpShieldClaimed",
+      "discriminator": [
+        32,
+        111,
+        202,
+        50,
+        81,
+        52,
+        215,
+        173
+      ]
+    },
+    {
+      "name": "ShieldSnapshot",
+      "discriminator": [
+        234,
+        218,
+        241,
+        209,
+        89,
+        156,
+        104,
+        132
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BypassFeesSyncedEvent",
+      "discriminator": [
+        194,
+        132,
+        233,
+        134,
+        50,
+        215,
+        231,
+        188
+      ]
+    },
+    {
+      "name": "HumanRegisteredEvent",
+      "discriminator": [
+        125,
+        144,
+        132,
+        44,
+        111,
+        227,
+        26,
+        128
+      ]
+    },
+    {
+      "name": "HumanSwapEvent",
+      "discriminator": [
+        212,
+        125,
+        226,
+        38,
+        174,
+        79,
+        21,
+        128
+      ]
+    },
+    {
+      "name": "LpShieldClaimedEvent",
+      "discriminator": [
+        59,
+        252,
+        2,
+        134,
+        4,
+        78,
+        94,
+        207
+      ]
+    },
+    {
+      "name": "MarketClosedOutEvent",
+      "discriminator": [
+        20,
+        23,
+        139,
+        20,
+        206,
+        20,
+        195,
+        241
+      ]
+    },
+    {
+      "name": "PublicSwapEvent",
+      "discriminator": [
+        108,
+        214,
+        236,
+        127,
+        244,
+        125,
+        56,
+        43
+      ]
+    },
+    {
+      "name": "TreasuryWithdrawnEvent",
+      "discriminator": [
+        29,
+        130,
+        89,
+        213,
+        225,
+        104,
+        229,
+        154
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidEd25519Ix",
+      "msg": "Invalid or malformed Ed25519 verification instruction"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidAttestation",
+      "msg": "World ID attestation signature or payload mismatch"
+    },
+    {
+      "code": 6002,
+      "name": "AttestationExpired",
+      "msg": "World ID attestation has expired"
+    },
+    {
+      "code": 6003,
+      "name": "NullifierCooldownActive",
+      "msg": "Flume rate-limit active: wait 20s between trades"
+    },
+    {
+      "code": 6004,
+      "name": "WalletMismatch",
+      "msg": "Signer does not match wallet bound to this World ID nullifier"
+    },
+    {
+      "code": 6005,
+      "name": "HumanSizeCapExceeded",
+      "msg": "Order exceeds $250 Flume retail size cap"
+    },
+    {
+      "code": 6006,
+      "name": "HourlyCapExceeded",
+      "msg": "Order exceeds $1,000 Flume rolling hourly volume cap"
+    },
+    {
+      "code": 6007,
+      "name": "MarketNotResolved",
+      "msg": "Market is not yet resolved on PREDICT pm-AMM"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidPredictAccount",
+      "msg": "Invalid PREDICT pm-AMM account owner or PDA derivation"
+    },
+    {
+      "code": 6009,
+      "name": "ZeroLpShares",
+      "msg": "LP holds zero shares in this market"
+    },
+    {
+      "code": 6010,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6011,
+      "name": "RebindTimelockActive",
+      "msg": "Rebind timelock (24h) has not elapsed"
+    },
+    {
+      "code": 6012,
+      "name": "UnauthorizedAdmin",
+      "msg": "Unauthorized admin caller"
+    },
+    {
+      "code": 6013,
+      "name": "ClaimWindowOpen",
+      "msg": "LPs can still claim the LP Shield: the claim window has not closed"
+    }
+  ],
+  "types": [
+    {
+      "name": "BypassFeesSyncedEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "lp_shield_added",
+            "type": "u64"
+          },
+          {
+            "name": "surplus_added",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FlumeConfig",
+      "docs": [
+        "Router configuration and accounting for one PREDICT market. 202 bytes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "docs": [
+              "May resolve the market. Set to the signer of `create_flume_market`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "market",
+            "docs": [
+              "The PREDICT `Market` account this config wraps."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "collateral_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "verifier_pubkey",
+            "docs": [
+              "Ed25519 key whose attestations `register_flume_pass` accepts."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "human_size_cap",
+            "type": "u64"
+          },
+          {
+            "name": "human_hourly_cap",
+            "type": "u64"
+          },
+          {
+            "name": "human_daily_bonus_cap",
+            "type": "u64"
+          },
+          {
+            "name": "human_cooldown_secs",
+            "type": "i64"
+          },
+          {
+            "name": "tracked_vault_balance",
+            "docs": [
+              "`creator_usdc` balance the router has accounted for."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "lp_shield_pool",
+            "docs": [
+              "USDC LPs can claim after resolution. Never decremented: every LP is",
+              "paid its share of the same total; `ShieldSnapshot.paid` tracks the payouts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "human_rebate_surplus",
+            "docs": [
+              "USDC available to fund entry boosts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "protocol_treasury_accrued",
+            "docs": [
+              "15% of public-channel surcharges not yet paid out by `withdraw_treasury`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "authority_bump",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FlumePass",
+      "docs": [
+        "One per human, seeded by the World ID nullifier. 165 bytes.",
+        "`bound_wallet` sits at byte 40: the client finds a wallet's pass by `memcmp` there."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "nullifier_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "bound_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_wallet",
+            "docs": [
+              "`Pubkey::default()` when no rebind is pending."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "rebind_unlock_ts",
+            "type": "i64"
+          },
+          {
+            "name": "last_trade_ts",
+            "type": "i64"
+          },
+          {
+            "name": "hour_window_start",
+            "type": "i64"
+          },
+          {
+            "name": "hour_window_volume",
+            "type": "u64"
+          },
+          {
+            "name": "day_window_start",
+            "type": "i64"
+          },
+          {
+            "name": "day_bonus_claimed",
+            "type": "u64"
+          },
+          {
+            "name": "total_trades",
+            "type": "u32"
+          },
+          {
+            "name": "total_fees_saved",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FlumeTelemetry",
+      "docs": [
+        "Per-market counters, plus the last price and slot the surcharge is measured from. 99 bytes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "human_volume_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "public_volume_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "human_tx_count",
+            "type": "u64"
+          },
+          {
+            "name": "public_tx_count",
+            "type": "u64"
+          },
+          {
+            "name": "bypass_bot_fees_captured",
+            "type": "u64"
+          },
+          {
+            "name": "total_human_rebates_paid",
+            "type": "u64"
+          },
+          {
+            "name": "last_yes_price_bps",
+            "type": "u16"
+          },
+          {
+            "name": "last_update_slot",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HumanRegisteredEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "nullifier_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "bound_wallet",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HumanSwapEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "direction",
+            "type": "u8"
+          },
+          {
+            "name": "amount_in",
+            "type": "u64"
+          },
+          {
+            "name": "volume_usdc",
+            "docs": [
+              "USDC the PREDICT fee was charged on: the input on a buy, the gross output on a sell."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "rebate",
+            "docs": [
+              "Creator fee returned plus boost."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "boost",
+            "type": "u64"
+          },
+          {
+            "name": "yes_price_after_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpShieldClaimed",
+      "docs": [
+        "Exists once an LP has claimed its LP Shield share for a market. 9 bytes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "claimed",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpShieldClaimedEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "lp_owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketClosedOutEvent",
+      "docs": [
+        "Not in the master pack. `protocol_treasury_accrued` returns to 0 on a",
+        "withdrawal, so this is the only record of what the treasury has earned in total."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "docs": [
+              "Unclaimed LP Shield, unspent rebate surplus and treasury, all swept."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PublicSwapEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "direction",
+            "type": "u8"
+          },
+          {
+            "name": "amount_in",
+            "type": "u64"
+          },
+          {
+            "name": "volume_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "surcharge_bps",
+            "type": "u16"
+          },
+          {
+            "name": "surcharge",
+            "type": "u64"
+          },
+          {
+            "name": "lp_shield_added",
+            "type": "u64"
+          },
+          {
+            "name": "yes_price_after_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ShieldSnapshot",
+      "docs": [
+        "Taken by `resolve_market_admin`, one per market. LPs can withdraw from PREDICT",
+        "after resolution, which burns shares; dividing by the live total would let the",
+        "last claimants take more than the pool. 41 bytes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "total_lp_shares",
+            "docs": [
+              "PREDICT `total_lp_shares` at resolution."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "paid",
+            "docs": [
+              "LP Shield paid out so far; never more than `FlumeConfig.lp_shield_pool`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "resolved_ts",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TreasuryWithdrawnEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

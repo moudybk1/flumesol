@@ -133,7 +133,6 @@ function ChannelFlow({ market }: { market: MarketView }) {
 }
 
 function Fills({ receipts }: { receipts: Receipt[] }) {
-  const { cluster } = useFlume();
   if (!receipts.length) return null;
   return (
     <section aria-labelledby="fills-title" className="panel p-4">
@@ -156,7 +155,7 @@ function Fills({ receipts }: { receipts: Receipt[] }) {
                 <ChannelTag lane={r.lane} />
               </span>
               <span className="text-right text-xs text-faint">
-                {r.signature ? <TxLink signature={r.signature} cluster={cluster} /> : "simulated"}
+                {r.signature ? <TxLink signature={r.signature} cluster={r.cluster} /> : "simulated"}
               </span>
             </li>
           );

@@ -22,6 +22,7 @@ import {
   flumePassPda,
   lpPositionPda,
   lpShieldClaimedPda,
+  shieldSnapshotPda,
   telemetryPda,
 } from "./accounts.ts";
 
@@ -183,6 +184,7 @@ export function claimLpShieldIx(p: {
       [p.market, false],
       [p.collateralMint, false],
       [lpPositionPda(p.predictProgram, p.market, p.lpOwner), false],
+      [shieldSnapshotPda(p.program, config), true],
       [lpShieldClaimedPda(p.program, p.market, p.lpOwner), true],
       [getAssociatedTokenAddressSync(p.collateralMint, authority, true), true],
       [getAssociatedTokenAddressSync(p.collateralMint, p.lpOwner), true],
@@ -214,6 +216,7 @@ export const FLUME_ERRORS: Record<number, ProgramErrorInfo> = {
   6010: { name: "MathOverflow", message: "The router hit an arithmetic overflow. Nothing was moved." },
   6011: { name: "RebindTimelockActive", message: "A wallet rebind is still inside its 24-hour timelock." },
   6012: { name: "UnauthorizedAdmin", message: "Only the market admin can do this." },
+  6013: { name: "ClaimWindowOpen", message: "LPs can still claim the LP Shield. The market can be closed out 30 days after resolution." },
 };
 
 /** The PREDICT errors a trader can actually run into. */
