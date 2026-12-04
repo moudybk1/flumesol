@@ -72,16 +72,19 @@ function ClusterSwitch() {
 function ChannelStatus() {
   const { pass, mode, publicKey } = useFlume();
   if (mode === "live" && !publicKey) return null;
-  if (pass === undefined) return <Skel className="hidden h-8 w-40 sm:inline-block" />;
+  if (pass === undefined) return <Skel className="h-8 w-8 sm:w-40" />;
   const verified = Boolean(pass);
+  const label = verified ? "Verified Channel" : "Public Channel";
+  // Phones keep the colour and the icon; the words come back from sm up.
   return (
     <p
-      className={`hidden min-h-8 items-center gap-1.5 whitespace-nowrap rounded-xs border px-2.5 text-xs font-medium sm:flex ${
+      title={label}
+      className={`flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-xs border px-2 text-xs font-medium sm:px-2.5 ${
         verified ? "border-verified/50 text-verified" : "border-public/50 text-public"
       }`}
     >
       <Icon name={verified ? "verified" : "public"} />
-      <span>{verified ? "Verified Channel" : "Public Channel"}</span>
+      <span className="sr-only sm:not-sr-only">{label}</span>
       <span className="num hidden xl:inline">{verified ? "· 0.00% entry fee" : "· 2.00–3.00% fee"}</span>
     </p>
   );

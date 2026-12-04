@@ -91,6 +91,8 @@ export class TxError extends Error {
   readonly title: string;
   readonly code?: number;
   readonly errorName?: string;
+  /** Set when the transaction landed and the program rejected it on chain. */
+  signature?: string;
   constructor(title: string, detail: string, code?: number, errorName?: string) {
     super(detail);
     this.title = title;

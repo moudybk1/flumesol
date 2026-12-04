@@ -127,21 +127,22 @@ export function VerifyPanel({ market, saving }: { market: MarketView; saving: nu
             <button type="button" className="btn btn-quiet mt-3 w-full" disabled={busy} onClick={startWorldId}>
               {busy ? STEP_LABEL[step] : "Verify with World ID"}
             </button>
-          ) : (
+          ) : cluster === "devnet" ? null : (
             <Notice className="mt-3" title="World ID is not configured">
               Set <code className="num">NEXT_PUBLIC_WLD_APP_ID</code>, <code className="num">WLD_RP_ID</code> and{" "}
               <code className="num">WLD_RP_SIGNING_KEY</code> to enable verification here.
             </Notice>
           )}
           {cluster === "devnet" && (
-            <button
-              type="button"
-              className="link mt-3 block w-full text-center text-xs disabled:text-faint"
-              disabled={busy}
-              onClick={startSandbox}
-            >
-              {busy && !WORLD_ID.ready ? STEP_LABEL[step] : "Devnet: use a sandbox pass instead"}
-            </button>
+            <>
+              <button type="button" className="btn btn-quiet mt-2 w-full" disabled={busy} onClick={startSandbox}>
+                {busy && !WORLD_ID.ready ? STEP_LABEL[step] : "Judge sandbox: simulate a verified human"}
+              </button>
+              <p className="mt-1.5 text-xs text-faint">
+                Devnet only. Our sandbox verifier attests this wallet without a World ID scan; mainnet markets do not
+                accept it.
+              </p>
+            </>
           )}
           <p className="mt-2 text-xs text-faint">Free, once. The relayer pays the network fee and the account rent.</p>
         </>

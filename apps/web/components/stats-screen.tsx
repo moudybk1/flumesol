@@ -308,7 +308,7 @@ export function StatsScreen() {
           <p className="flex items-center gap-3 text-xs text-dim">
             {stats && (
               <span>
-                Read at <span className="num text-ink">{new Date(stats.reconciledAt).toLocaleTimeString("en-GB")}</span>
+                Read at <span className="num text-ink">{new Date(stats.readAt).toLocaleTimeString("en-GB")}</span>
               </span>
             )}
             <button

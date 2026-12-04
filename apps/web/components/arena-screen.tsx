@@ -5,8 +5,11 @@ import { clusterConfig } from "@/lib/config";
 import { prob, signedDollars } from "@/lib/format";
 import { ApiFailure, api } from "@/lib/client/live";
 import { ARENA_DURATION_SECS, type ArenaAction, type ArenaTick, runArenaModel } from "@/lib/sim/arena";
+import Link from "next/link";
 import { ArenaChart, type ArenaPoint } from "./arena-chart";
-import { ExternalLink, Notice, type Problem, problemOf } from "./ui";
+import { useFlume } from "./flume-provider";
+import { ExternalLink, Icon, Notice, type Problem, problemOf } from "./ui";
+import { VerifyPanel } from "./verify-panel";
 
 const DURATION_MS = ARENA_DURATION_SECS * 1000;
 
@@ -90,6 +93,59 @@ function Log({ ticks }: { ticks: ArenaTick[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * The judge's path on devnet: a sandbox pass, a 0% trade, then a second trade
+ * inside the cooldown that the router rejects on chain.
+ */
+function JudgeSandbox() {
+  const { cluster, setCluster, mode, markets, pass, publicKey, setWalletMenu } = useFlume();
+  if (!clusterConfig("devnet").ready) return null;
+  const steps = (
+    <ol className="mt-2 list-decimal space-y-1 pl-5 text-dim">
+      <li>Get a sandbox Flume Pass for your devnet wallet. The relayer pays the fee.</li>
+      <li>
+        Buy on the Verified Channel: <span className="num">0.00%</span> effective fee, rebate in the same transaction.
+      </li>
+      <li>
+        Within <span className="num">20</span> s, send another. The ticket offers to send it anyway, and the router
+        rejects it on chain with <span className="num">NullifierCooldownActive (6003)</span>.
+      </li>
+    </ol>
+  );
+  return (
+    <section aria-labelledby="judge-title" className="panel grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_22rem] lg:p-5">
+      <div>
+        <h2 id="judge-title" className="font-semibold">
+          Judge sandbox
+        </h2>
+        <p className="mt-1 max-w-[60ch] text-dim">Try the Verified Channel yourself, without a World ID scan.</p>
+        {steps}
+      </div>
+      <div className="self-start">
+        {cluster !== "devnet" || mode !== "live" ? (
+          <button type="button" className="btn btn-quiet w-full" onClick={() => setCluster("devnet")}>
+            Switch to Devnet
+          </button>
+        ) : pass ? (
+          <Notice tone="verified" title="This wallet holds a Flume Pass">
+            <Link href="/trade" className="link mt-1 inline-flex items-center gap-1">
+              Open the Trade terminal <Icon name="arrow" className="size-3.5" />
+            </Link>
+          </Notice>
+        ) : !publicKey ? (
+          <button type="button" className="btn btn-primary w-full" onClick={() => setWalletMenu(true)}>
+            Connect a devnet wallet
+          </button>
+        ) : markets?.length ? (
+          <VerifyPanel market={markets[0]} saving={0} />
+        ) : (
+          <Notice title="No devnet markets yet">The sandbox needs one Flume market on devnet to register against.</Notice>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -279,6 +335,8 @@ export function ArenaScreen() {
         </h2>
         <Log ticks={ticks} />
       </section>
+
+      <JudgeSandbox />
 
       <section aria-labelledby="reading-title" className="grid gap-x-10 gap-y-3 py-2 md:grid-cols-[14rem_minmax(0,1fr)]">
         <h2 id="reading-title" className="font-semibold">

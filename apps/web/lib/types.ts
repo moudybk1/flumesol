@@ -99,8 +99,9 @@ export interface ClusterStats extends RouterTotals {
 
 export interface OnchainStats {
   ok: true;
-  onchainVerified: boolean;
-  reconciledAt: number;
+  /** Every cluster read answered. Not a reconciliation: there is no indexer. */
+  allReadsSucceeded: boolean;
+  readAt: number;
   clusters: ClusterStats[];
 }
 

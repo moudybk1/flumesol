@@ -37,6 +37,29 @@ const directionOf = (side: Side, outcome: Outcome): Direction =>
 /** Micro units as a plain decimal string for the amount field. */
 const toInput = (micro: number) => (micro / USDC).toFixed(6).replace(/\.?0+$/, "");
 
+/** Seconds left of the Verified Channel cooldown, as a ring that empties. */
+function CooldownRing({ left, total }: { left: number; total: number }) {
+  const r = 7;
+  const c = 2 * Math.PI * r;
+  const share = total > 0 ? Math.min(1, left / total) : 0;
+  return (
+    <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" className="-rotate-90 shrink-0">
+      <circle cx="9" cy="9" r={r} fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
+      <circle
+        cx="9"
+        cy="9"
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - share)}
+        className="transition-[stroke-dashoffset] duration-1000 ease-linear"
+      />
+    </svg>
+  );
+}
+
 /** The fee, itemised, before anything is signed. */
 function Preview({
   lane,
@@ -190,6 +213,8 @@ export function OrderTicket({ market }: { market: MarketView }) {
   const [outcome, setOutcome] = useState<Outcome>("yes");
   const [input, setInput] = useState("");
   const [lanePref, setLanePref] = useState<Lane | null>(null);
+  /** "Can't wait?" sends orders on the Public Channel only until the cooldown ends. */
+  const [publicUntil, setPublicUntil] = useState(0);
   const [phase, setPhase] = useState<Phase | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -244,11 +269,11 @@ export function OrderTicket({ market }: { market: MarketView }) {
             <button type="button" className="btn btn-primary w-full" onClick={() => setWalletMenu(true)}>
               Connect wallet
             </button>
-          ) : holding > 0 ? (
+          ) : claimed ? null : holding > 0 ? (
             <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={redeem}>
               {phase ? PHASE_LABEL[phase] : `Claim ${usdc(holding)} USDC`}
             </button>
-          ) : claimed ? null : (
+          ) : (
             <p className="text-faint">This wallet holds no {winner.toUpperCase()} tokens to redeem.</p>
           ))}
         {claimed && (
@@ -278,7 +303,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
   const have = balances ? (buying ? balances.usdc : balances[outcome]) : null;
 
   const hasPass = Boolean(pass);
-  const lane: Lane = hasPass && lanePref !== "public" ? "verified" : "public";
+  const lane: Lane = hasPass && lanePref !== "public" && now >= publicUntil ? "verified" : "public";
   const passState = pass ?? EMPTY_PASS;
   const quoteAt = amount || PROBE;
   const v = quoteVerified(pool, router.config, passState, dir, quoteAt, now, router.pendingBypass);
@@ -297,7 +322,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
     setReceipt(null);
   };
 
-  async function submit() {
+  async function submit(landRejected = false) {
     reset();
     setPhase("checking");
     try {
@@ -313,6 +338,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
           quotedFee: lane === "verified" ? v.effectiveFee : p.totalFee,
           quotedRebate: lane === "verified" ? v.baseRebate + v.boost : 0,
           saved: lane === "verified" ? saving : 0,
+          landRejected,
         },
         setPhase,
       );
@@ -357,11 +383,22 @@ export function OrderTicket({ market }: { market: MarketView }) {
     action = (
       <div className="space-y-2">
         <button type="button" className="btn btn-primary w-full" disabled>
+          <CooldownRing left={wait} total={router.config.humanCooldownSecs} />
           Verified Channel ready in <span className="num">{clock(wait)}</span>
         </button>
-        <button type="button" className="btn btn-quiet w-full" onClick={() => setLanePref("public")}>
+        <button type="button" className="btn btn-quiet w-full" onClick={() => setPublicUntil(now + wait)}>
           Can&rsquo;t wait? Review it on the Public Channel · <span className="num">{publicRate}</span>
         </button>
+        {mode === "live" && cluster === "devnet" && (
+          <button
+            type="button"
+            className="link block w-full text-center text-xs disabled:text-faint"
+            disabled={busy}
+            onClick={() => submit(true)}
+          >
+            {phase ? PHASE_LABEL[phase] : "Devnet: send it anyway and watch the router reject it on chain"}
+          </button>
+        )}
       </div>
     );
   } else if (block === "sizeCap" || block === "hourlyCap") {
@@ -393,12 +430,18 @@ export function OrderTicket({ market }: { market: MarketView }) {
     );
   } else {
     action = (
-      <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={submit}>
+      <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => submit()}>
         {phase ? (
           PHASE_LABEL[phase]
         ) : (
           <>
             {verb} {outcome.toUpperCase()} · <span className="num">{bps(feeBps)} fee</span>
+            {lane === "verified" && saving > 0 && (
+              <>
+                {" "}
+                · save <span className="num">{usdc(saving)}</span> USDC
+              </>
+            )}
           </>
         )}
       </button>
@@ -516,7 +559,10 @@ export function OrderTicket({ market }: { market: MarketView }) {
               lane="verified"
               checked={lane === "verified"}
               disabled={!hasPass}
-              onSelect={() => setLanePref("verified")}
+              onSelect={() => {
+                setLanePref("verified");
+                setPublicUntil(0);
+              }}
               rate={`${bps(v.effectiveFeeBps)} fee`}
               detail={
                 !hasPass
@@ -552,6 +598,11 @@ export function OrderTicket({ market }: { market: MarketView }) {
         {problem && (
           <Notice tone="danger" role="alert" title={problem.title}>
             {problem.message}
+            {problem.signature && (
+              <p className="mt-1.5 text-xs">
+                Rejected on chain: <TxLink signature={problem.signature} cluster={cluster} />
+              </p>
+            )}
           </Notice>
         )}
 

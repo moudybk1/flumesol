@@ -20,3 +20,6 @@ id.json
 
 # the extracted flume-master-pack/ folder is committed instead
 flume-master-pack.zip
+
+# local keypairs (runbook .keys/ folder)
+.keys/

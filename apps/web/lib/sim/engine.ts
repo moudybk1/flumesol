@@ -189,7 +189,7 @@ export function swapVerified(
   cfg.trackedVaultBalance = m.vault;
 
   if (isUsdcIn(dir)) {
-    if (now - pass.hourWindowStart >= 3600) pass.hourWindowStart = now;
+    pass.hourWindowStart = now;
     pass.hourWindowVolume = hourUsed + amountIn;
   }
   if (now - pass.dayWindowStart >= 86_400) pass.dayWindowStart = now;

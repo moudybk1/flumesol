@@ -167,7 +167,8 @@ test("rate limits: cooldown 6003, size cap 6005, hourly cap 6006, daily boost ca
   swapVerified(m, pass, "usdcToYes", 250 * USDC, 130, 4);
   swapVerified(m, pass, "usdcToYes", 250 * USDC, 160, 5);
   swapVerified(m, pass, "usdcToYes", 250 * USDC, 190, 6);
-  assert.throws(() => swapVerified(m, pass, "usdcToYes", USDC, 220, 7), (e: RouterError) => e.code === 6006);
+  // About 980 USDC still counts after 90 s of draining: 25 more is over the 1,000 cap.
+  assert.throws(() => swapVerified(m, pass, "usdcToYes", 25 * USDC, 220, 7), (e: RouterError) => e.code === 6006);
   assert.equal(pass.dayBonusClaimed, 5 * USDC, "boost stops at $5 per human per 24h");
   // A rejected order leaves the pass untouched.
   assert.equal(pass.totalTrades, 4);

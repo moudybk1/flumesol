@@ -180,10 +180,12 @@ export const PHASE_LABEL = {
 export interface Problem {
   title: string;
   message: string;
+  /** A transaction that landed and was rejected on chain. */
+  signature?: string;
 }
 
 /** Any thrown value as a title and a sentence. */
 export function problemOf(e: unknown): Problem {
-  const err = e as { title?: string; message?: string };
-  return { title: err?.title ?? "Something went wrong", message: err?.message ?? String(e) };
+  const err = e as { title?: string; message?: string; signature?: string };
+  return { title: err?.title ?? "Something went wrong", message: err?.message ?? String(e), signature: err?.signature };
 }

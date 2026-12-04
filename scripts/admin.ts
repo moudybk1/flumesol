@@ -8,6 +8,16 @@
  *   fund-surplus   --market-id <u64> --amount <USDC, e.g. 15>
  *   resolve        --market-id <u64> --side yes|no
  *   withdraw-treasury --market-id <u64> [--to <USDC token account>]
+ *   sweep          --market-id <u64>   (anyone: books fees a bot paid to a stray authority-owned account)
+ *   create-control --market-id <u64> --end-ts <unix seconds> --name <1-64 bytes> --mint <collateral mint>
+ *                  [--initial-price-bps 5000]
+ *   deposit        --market-id <u64> --amount <USDC, e.g. 250> [--mint <collateral mint>] [--keypair <LP keypair json>]
+ *
+ * create-control makes a plain PREDICT market (PREDICT `initialize_market`, no router),
+ * with the admin as its authority: the unprotected control pool of the HFT arena. Its
+ * creator fee goes to the admin's own USDC account, created in the same transaction.
+ * deposit is PREDICT `deposit_liquidity` into any market id, plain or Flume-wrapped,
+ * from the admin or from the LP named by --keypair; --mint defaults to the market's own.
  *
  * ADMIN_KEYPAIR defaults to ~/.config/solana/id.json. For create-market it must be
  * the program's upgrade authority; it becomes the market's admin, the only key
@@ -54,6 +64,13 @@ export const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111
 const USDC = 1_000_000;
 
 const coder = new anchor.BorshInstructionCoder(idl);
+
+const predictIdlPath = fileURLToPath(new URL("../apps/web/node_modules/@pm-amm/sdk/src/idl/pm_amm.json", import.meta.url));
+if (!existsSync(predictIdlPath)) throw new Error("PREDICT's IDL is missing: run `npm install` in apps/web");
+export const predictIdl = JSON.parse(readFileSync(predictIdlPath, "utf8"));
+const predictCoder = new anchor.BorshInstructionCoder(predictIdl);
+/** PREDICT `Market` and `LpPosition` accounts, decoded with PREDICT's own IDL. */
+export const predictAccounts = new anchor.BorshAccountsCoder(predictIdl);
 const bn = (n: number | bigint) => new anchor.BN(n.toString());
 const pda = (seeds: Uint8Array[], program: any) => PublicKey.findProgramAddressSync(seeds, program)[0];
 
@@ -70,6 +87,9 @@ export function idlIx(from: any, encoder: any, name: string, args: object, accou
 }
 export const routerIx = (name: string, args: object, accounts: Record<string, any>) =>
   idlIx(idl, coder, name, args, accounts);
+/** An instruction for PREDICT itself, built from PREDICT's IDL. */
+export const predictIx = (name: string, args: object, accounts: Record<string, any>) =>
+  idlIx(predictIdl, predictCoder, name, args, accounts);
 
 /** Every address that belongs to market `marketId` with collateral `mint`. */
 export function marketAddresses(marketId: bigint, mint: any) {
@@ -170,6 +190,24 @@ export function fundSurplusIx(funder: any, mint: any, marketId: bigint, amount: 
   );
 }
 
+/** `sweep_stray_fees`: move a stray authority-owned account's balance into the vault. Anyone may sign. */
+export function sweepIx(mint: any, marketId: bigint, stray: any) {
+  const a = marketAddresses(marketId, mint);
+  return routerIx(
+    "sweep_stray_fees",
+    {},
+    {
+      flume_config: a.config,
+      authority_signer: a.authority,
+      telemetry: a.telemetry,
+      collateral_mint: mint,
+      stray_usdc: stray,
+      creator_usdc: a.vault,
+      token_program: spl.TOKEN_PROGRAM_ID,
+    },
+  );
+}
+
 /** `resolve_market_admin`. `winningSide`: 1 = YES, 2 = NO. */
 export function resolveIx(admin: any, mint: any, marketId: bigint, winningSide: number) {
   const a = marketAddresses(marketId, mint);
@@ -209,6 +247,50 @@ export function withdrawTreasuryIx(admin: any, mint: any, marketId: bigint, dest
   );
 }
 
+/**
+ * A plain PREDICT market with `admin` as its authority, no router in front: PREDICT
+ * `initialize_market`, after creating the admin's USDC account that its swaps pay the
+ * creator fee into.
+ */
+export function createControlIxs(admin: any, mint: any, m: Omit<NewMarket, "verifier" | "seedRentLamports">) {
+  const a = marketAddresses(m.marketId, mint);
+  return [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 800_000 }),
+    spl.createAssociatedTokenAccountIdempotentInstruction(admin, spl.getAssociatedTokenAddressSync(mint, admin, true), admin, mint),
+    predictIx(
+      "initialize_market",
+      { market_id: bn(m.marketId), end_ts: bn(m.endTs), name: m.name, initial_price_bps: m.initialPriceBps },
+      {
+        authority: admin,
+        market: a.market,
+        collateral_mint: mint,
+        yes_mint: a.yesMint,
+        no_mint: a.noMint,
+        vault: a.marketVault,
+        yes_metadata: a.yesMetadata,
+        no_metadata: a.noMetadata,
+      },
+    ),
+  ];
+}
+
+/** PREDICT `deposit_liquidity`: `amount` raw USDC units from `lp`'s token account. */
+export function depositIx(lp: any, mint: any, marketId: bigint, amount: number) {
+  const a = marketAddresses(marketId, mint);
+  return predictIx(
+    "deposit_liquidity",
+    { amount: bn(amount) },
+    {
+      signer: lp,
+      market: a.market,
+      collateral_mint: mint,
+      vault: a.marketVault,
+      user_collateral: spl.getAssociatedTokenAddressSync(mint, lp, true),
+      lp_position: pda([Buffer.from("lp"), a.market.toBuffer(), lp.toBuffer()], PREDICT),
+    },
+  );
+}
+
 // ---------------------------------------------------------------- command line
 
 async function main() {
@@ -225,6 +307,7 @@ async function main() {
       amount: { type: "string" },
       side: { type: "string" },
       to: { type: "string" },
+      keypair: { type: "string" },
     },
   });
   const need = (flag: keyof typeof values) => {
@@ -234,7 +317,7 @@ async function main() {
   };
   if (!process.env.RPC_URL) throw new Error("Set RPC_URL to the cluster's RPC endpoint.");
   const connection = new Connection(process.env.RPC_URL, "confirmed");
-  const keypairPath = process.env.ADMIN_KEYPAIR ?? `${homedir()}/.config/solana/id.json`;
+  const keypairPath = values.keypair ?? process.env.ADMIN_KEYPAIR ?? `${homedir()}/.config/solana/id.json`;
   const admin = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(keypairPath, "utf8"))));
   const marketId = BigInt(need("market-id"));
 
@@ -277,6 +360,19 @@ async function main() {
       ixs = [resolveIx(admin.publicKey, await mintOf(), marketId, side)];
       break;
     }
+    case "sweep": {
+      // Every token account of the market's mint that the authority PDA owns, other than its vault.
+      const mint = await mintOf();
+      const a = marketAddresses(marketId, mint);
+      const owned = await connection.getTokenAccountsByOwner(a.authority, { mint }, "confirmed");
+      const strays = owned.value.filter((t: any) => !t.pubkey.equals(a.vault) && spl.AccountLayout.decode(t.account.data).amount > 0n);
+      if (!strays.length) {
+        console.log("No stray fee accounts with a balance.");
+        return;
+      }
+      ixs = strays.map((t: any) => sweepIx(mint, marketId, t.pubkey));
+      break;
+    }
     case "withdraw-treasury": {
       const mint = await mintOf();
       const own = spl.getAssociatedTokenAddressSync(mint, admin.publicKey);
@@ -285,8 +381,37 @@ async function main() {
       if (!values.to) ixs.unshift(spl.createAssociatedTokenAccountIdempotentInstruction(admin.publicKey, own, admin.publicKey, mint));
       break;
     }
+    case "create-control": {
+      const mint = new PublicKey(need("mint"));
+      const m = {
+        marketId,
+        endTs: Number(need("end-ts")),
+        name: need("name"),
+        initialPriceBps: Number(values["initial-price-bps"]),
+      };
+      const nameBytes = Buffer.byteLength(m.name);
+      if (nameBytes < 1 || nameBytes > 64) throw new Error("--name must be 1 to 64 bytes.");
+      if (!(m.initialPriceBps > 0 && m.initialPriceBps < 10_000)) throw new Error("--initial-price-bps must be 1 to 9999.");
+      if (!(m.endTs > Date.now() / 1000)) throw new Error("--end-ts must be a unix time in the future, in seconds.");
+      ixs = createControlIxs(admin.publicKey, mint, m);
+      console.log(`market: ${marketAddresses(marketId, mint).market.toBase58()}`);
+      break;
+    }
+    case "deposit": {
+      const amount = Math.round(Number(need("amount")) * USDC);
+      if (!(amount > 0)) throw new Error("--amount must be a positive USDC amount.");
+      let mint = values.mint ? new PublicKey(values.mint) : null;
+      if (!mint) {
+        const account = await connection.getAccountInfo(marketAddresses(marketId, PublicKey.default).market);
+        if (!account) throw new Error(`PREDICT has no market ${marketId} on this cluster.`);
+        mint = predictAccounts.decode("Market", account.data).collateral_mint;
+      }
+      // PREDICT re-solves the curve on deposit; the default 200k compute units run out.
+      ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), depositIx(admin.publicKey, mint, marketId, amount)];
+      break;
+    }
     default:
-      throw new Error("Commands: create-market, fund-surplus, resolve, withdraw-treasury. Usage is at the top of scripts/admin.ts.");
+      throw new Error("Commands: create-market, fund-surplus, resolve, withdraw-treasury, sweep, create-control, deposit. Usage is at the top of scripts/admin.ts.");
   }
 
   const tx = new Transaction().add(...ixs);

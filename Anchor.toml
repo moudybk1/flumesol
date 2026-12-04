@@ -13,12 +13,16 @@ resolution = true
 [workspace]
 members = ["programs/flume_router"]
 
+# The id is the public half of target/deploy/flume_router-keypair.json.
 [programs.localnet]
-flume_router = "F1ume11111111111111111111111111111111111111"
+flume_router = "98CrLggFSq6yXasvQp41dAFhS2hRbu8okcaPGq6xmQzX"
+
+[programs.devnet]
+flume_router = "98CrLggFSq6yXasvQp41dAFhS2hRbu8okcaPGq6xmQzX"
 
 [provider]
 cluster = "localnet"
-# Your own keypair. Nothing in this repository creates or reads one.
+# Your own keypair. Deploys pass --provider.wallet explicitly (see README).
 wallet = "~/.config/solana/id.json"
 
 [scripts]

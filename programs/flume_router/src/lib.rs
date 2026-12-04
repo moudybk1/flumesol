@@ -19,7 +19,7 @@ pub mod state;
 use math::{is_usdc_in, is_usdc_out};
 use state::*;
 
-declare_id!("F1ume11111111111111111111111111111111111111");
+declare_id!("98CrLggFSq6yXasvQp41dAFhS2hRbu8okcaPGq6xmQzX");
 
 fn add(a: u64, b: u64) -> Result<u64> {
     a.checked_add(b).ok_or_else(|| error!(FlumeError::MathOverflow))
@@ -281,8 +281,7 @@ pub mod flume_router {
             FlumeError::NullifierCooldownActive
         );
         let usdc_in = is_usdc_in(direction);
-        let hour_used =
-            if now.saturating_sub(pass.hour_window_start) >= HOUR_SECS { 0 } else { pass.hour_window_volume };
+        let hour_used = math::hour_volume_used(pass.hour_window_volume, pass.hour_window_start, now, HOUR_SECS);
         if usdc_in {
             require!(amount_in <= config.human_size_cap, FlumeError::HumanSizeCapExceeded);
             require!(
@@ -333,9 +332,7 @@ pub mod flume_router {
 
         let pass = &mut a.flume_pass;
         if usdc_in {
-            if now.saturating_sub(pass.hour_window_start) >= HOUR_SECS {
-                pass.hour_window_start = now;
-            }
+            pass.hour_window_start = now;
             pass.hour_window_volume = hour_used + amount_in;
         }
         if now.saturating_sub(pass.day_window_start) >= DAY_SECS {
@@ -559,6 +556,37 @@ pub mod flume_router {
         )?;
         a.creator_usdc.reload()?;
         a.flume_config.tracked_vault_balance = a.creator_usdc.amount;
+        Ok(())
+    }
+
+    /// Move fees that a direct PREDICT swap paid into a token account the
+    /// authority PDA owns other than its vault. PREDICT only checks that
+    /// `creator_usdc` belongs to the market authority, so a bot can name a
+    /// second account the router never reads; measured against PREDICT's own
+    /// program. Not in the master pack. Permissionless: it can only move this
+    /// market's collateral from the PDA's own account into the PDA's vault,
+    /// where it is booked like any bypass fee, 80% LP Shield and 20% surplus.
+    pub fn sweep_stray_fees(ctx: Context<SweepStrayFees>) -> Result<()> {
+        let a = ctx.accounts;
+        let synced = sync_external_fees(&mut a.flume_config, a.creator_usdc.amount)?;
+        a.telemetry.bypass_bot_fees_captured = add(a.telemetry.bypass_bot_fees_captured, synced)?;
+
+        let amount = a.stray_usdc.amount;
+        if amount > 0 {
+            let config_key = a.flume_config.key();
+            transfer_usdc(
+                &a.token_program,
+                &a.collateral_mint,
+                a.stray_usdc.to_account_info(),
+                a.creator_usdc.to_account_info(),
+                a.authority_signer.to_account_info(),
+                amount,
+                &[&[AUTHORITY_SEED, config_key.as_ref(), &[a.flume_config.authority_bump]]],
+            )?;
+            a.creator_usdc.reload()?;
+            let swept = sync_external_fees(&mut a.flume_config, a.creator_usdc.amount)?;
+            a.telemetry.bypass_bot_fees_captured = add(a.telemetry.bypass_bot_fees_captured, swept)?;
+        }
         Ok(())
     }
 
@@ -896,6 +924,30 @@ pub struct FundRebateSurplus<'info> {
     pub collateral_mint: Box<InterfaceAccount<'info, Mint>>,
     #[account(mut, token::mint = collateral_mint)]
     pub funder_usdc: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(
+        mut,
+        associated_token::mint = collateral_mint,
+        associated_token::authority = authority_signer,
+        associated_token::token_program = token_program
+    )]
+    pub creator_usdc: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+#[derive(Accounts)]
+pub struct SweepStrayFees<'info> {
+    #[account(mut, has_one = collateral_mint)]
+    pub flume_config: Box<Account<'info, FlumeConfig>>,
+    /// CHECK: this program's 0-byte PDA; signs the sweep.
+    #[account(seeds = [AUTHORITY_SEED, flume_config.key().as_ref()], bump = flume_config.authority_bump)]
+    pub authority_signer: UncheckedAccount<'info>,
+    #[account(mut, seeds = [TELEMETRY_SEED, flume_config.market.as_ref()], bump = telemetry.bump)]
+    pub telemetry: Box<Account<'info, FlumeTelemetry>>,
+    pub collateral_mint: Box<InterfaceAccount<'info, Mint>>,
+    /// Any account of the collateral mint that the authority PDA owns. Naming
+    /// the vault itself fails Anchor's duplicate-mutable-account check (2040).
+    #[account(mut, token::mint = collateral_mint, token::authority = authority_signer, token::token_program = token_program)]
+    pub stray_usdc: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(
         mut,
         associated_token::mint = collateral_mint,

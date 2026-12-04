@@ -958,8 +958,9 @@ test("verified limits: size cap 6005, cooldown 6003, hourly cap 6006, 5 USDC of 
   rejectsWith(w, buy(USDC), [h.key], 6003);
   advance(w, 1);
 
-  assert.equal(verifiedQuote(w, h, "usdcToYes", 1).block, "hourlyCap");
-  rejectsWith(w, buy(1), [h.key], 6006);
+  // About 986 USDC still counts after 80 s of draining: 25 more is over the 1,000 cap.
+  assert.equal(verifiedQuote(w, h, "usdcToYes", 25 * USDC).block, "hourlyCap");
+  rejectsWith(w, buy(25 * USDC), [h.key], 6006);
   send(w, verifiedIxs(w, h, "yesToUsdc", 10 * USDC), [h.key]); // selling is not capped
 
   // An hour after the first order the volume window reopens; the boost window is still spent.
@@ -1075,6 +1076,57 @@ test("a swap sent straight to PREDICT still pays the vault; the next router inst
   // 1.6 + 80% of the 1 USDC bypass fee + 80% of this swap's 0.5 USDC creator fee.
   assert.equal(config(w).lpShieldPool, 1_600_000 + 800_000 + 400_000);
   assertVaultBooked(w);
+});
+
+test("sweep_stray_fees: a creator fee paid to a second authority-owned account is swept and booked", () => {
+  // PREDICT only checks that creator_usdc belongs to the market authority, so a
+  // direct swap can pay the 1% creator fee to an account the router never reads.
+  const w = world();
+  const bot = wallet(w, 500 * USDC);
+  const stray = Keypair.generate();
+  send(
+    w,
+    [
+      SystemProgram.createAccount({
+        fromPubkey: bot.publicKey,
+        newAccountPubkey: stray.publicKey,
+        lamports: Number(w.svm.minimumBalanceForRentExemption(BigInt(spl.ACCOUNT_SIZE))),
+        space: spl.ACCOUNT_SIZE,
+        programId: spl.TOKEN_PROGRAM_ID,
+      }),
+      spl.createInitializeAccount3Instruction(stray.publicKey, w.usdc, w.authority),
+    ],
+    [bot, stray],
+  );
+  const swap = directSwapIxs(w, bot.publicKey, "usdcToYes", 100 * USDC);
+  const ix = swap.at(-1);
+  const slot = ix.keys.findIndex((k: any) => k.pubkey.equals(w.vault));
+  ix.keys[slot] = { ...ix.keys[slot], pubkey: stray.publicKey };
+  const before = { vault: vaultBalance(w), captured: telemetry(w).bypassFeesCaptured, shield: config(w).lpShieldPool };
+  send(w, swap, [bot]);
+  assert.equal(vaultBalance(w), before.vault, "the fee missed the vault");
+  assert.equal(tokenAmount(dataOf(w, stray.publicKey)), USDC, "1% of 100 USDC sits in the stray account");
+
+  const sweep = (account: any) =>
+    routerIx("sweep_stray_fees", {}, {
+      flume_config: w.config,
+      authority_signer: w.authority,
+      telemetry: w.telemetry,
+      collateral_mint: w.usdc,
+      stray_usdc: account,
+      creator_usdc: w.vault,
+      token_program: spl.TOKEN_PROGRAM_ID,
+    });
+  // Anyone may call it; it can only move the PDA's own tokens into the PDA's vault.
+  const stranger = wallet(w);
+  send(w, [sweep(stray.publicKey)], [stranger]);
+  assert.equal(tokenAmount(dataOf(w, stray.publicKey)), 0);
+  assert.equal(vaultBalance(w), before.vault + USDC);
+  assert.equal(telemetry(w).bypassFeesCaptured, before.captured + USDC);
+  assert.equal(config(w).lpShieldPool, before.shield + 800_000, "80% to the LP Shield, as for any bypass fee");
+  assertVaultBooked(w);
+  // The vault itself is not a stray account: Anchor refuses the same account twice (2040).
+  assert.throws(() => send(w, [sweep(w.vault)], [stranger]), /ConstraintDuplicateMutableAccount/);
 });
 
 test("fund_rebate_surplus credits the whole amount to the human rebate surplus", () => {
@@ -1226,6 +1278,32 @@ test("claim_lp_shield rejects accounts that are not PREDICT's, empty positions a
 });
 
 // ================================================================ wallet rebind
+
+test("hourly cap drains over the hour: no second 1,000 USDC burst at a window boundary", () => {
+  const w = world();
+  const h = human(w, 3_000 * USDC);
+  const size = config(w).humanSizeCap;
+  // A small order opens the hour; three capped orders land in its last minute.
+  verifiedBuy(w, h, USDC);
+  advance(w, 3_540);
+  for (let i = 0; i < 3; i++) {
+    if (i > 0) advance(w, 20);
+    verifiedBuy(w, h, size);
+  }
+  // One hour after the first order. A window that resets in one step would allow
+  // four more capped orders here (1,750 USDC in about two minutes).
+  advance(w, 20);
+  verifiedBuy(w, h, size);
+  advance(w, 20);
+  assert.equal(verifiedQuote(w, h, "usdcToYes", size).block, "hourlyCap");
+  rejectsWith(w, verifiedIxs(w, h, "usdcToYes", size), [h.key], 6006);
+  // What the client says is left is exactly what the program lets through.
+  const used = Math.floor((passOf(w, h).hourWindowVolume * (3_600 - 20)) / 3_600);
+  const left = config(w).humanHourlyCap - used;
+  assert.equal(verifiedQuote(w, h, "usdcToYes", left).block, null);
+  assert.equal(verifiedQuote(w, h, "usdcToYes", left + 1).block, "hourlyCap");
+  verifiedBuy(w, h, left);
+});
 
 test("rebind: a fresh attestation, a 24-hour timelock (6011), then the pass follows the new wallet", () => {
   const w = world();

@@ -47,6 +47,8 @@ export interface OrderInput {
   quotedRebate: number;
   /** Fee avoided against the Public Channel, micro-USDC. */
   saved: number;
+  /** Devnet demo: skip the dry-run so a rejection lands on chain (see `run` in live.ts). */
+  landRejected?: boolean;
 }
 
 export interface Receipt extends Pick<OrderInput, "lane" | "dir" | "amountIn" | "saved"> {
