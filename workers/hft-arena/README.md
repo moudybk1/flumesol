@@ -24,6 +24,7 @@ It uses the web app's installed packages and code, so run `npm install` in
 | `ARENA_SYBIL_KEYPAIR` | no | Path to a keypair for the Sybil wallet. Without it, the worker generates one per run. It never needs funds. |
 | `FLUME_PROGRAM_ID` | no | Router program id. Defaults to the address in `target/idl/flume_router.json`. |
 | `PORT` | no | Defaults to 8787. |
+| `HOST` | no | Defaults to `127.0.0.1`. Set `0.0.0.0` only if the web app runs on another machine. |
 
 If anything is missing or malformed, the worker exits at start and lists what to fix.
 

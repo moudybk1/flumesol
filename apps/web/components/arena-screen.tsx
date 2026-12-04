@@ -169,7 +169,14 @@ export function ArenaScreen() {
     }, 100);
     return () => clearInterval(id);
   }, [startedAt]);
-  useEffect(() => () => stream.current?.close(), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stream.current?.close();
+    };
+  }, []);
 
   function startModel(why: string | null) {
     const seed = Math.floor(Math.random() * 1_000_000);
@@ -180,6 +187,7 @@ export function ArenaScreen() {
 
   async function startLive() {
     const { runId } = await api<{ runId: string }>("/api/bot-arena/start", {});
+    if (!mounted.current) return; // left the page while the run was starting
     stream.current?.close();
     const es = new EventSource(`/api/bot-arena/stream?runId=${encodeURIComponent(runId)}`);
     stream.current = es;

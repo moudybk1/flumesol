@@ -243,7 +243,7 @@ pub mod flume_router {
     ) -> Result<()> {
         let a = ctx.accounts;
         require!(Clock::get()?.unix_timestamp <= expiry_ts, FlumeError::AttestationExpired);
-        let message = ed25519::attestation_message(a.trader.key, &nullifier_hash, expiry_ts);
+        let message = ed25519::attestation_message(ed25519::REGISTRATION_PREFIX, a.trader.key, &nullifier_hash, expiry_ts);
         ed25519::verify_ed25519_attestation(&a.ix_sysvar, &a.flume_config.verifier_pubkey, &message)?;
 
         a.flume_pass.set_inner(FlumePass {
@@ -300,8 +300,8 @@ pub mod flume_router {
             min_output,
         )?;
 
-        // The 1% creator fee always goes back. The boost only tops up entries:
-        // a buy-then-sell round trip still loses the sell leg's fee.
+        // The 1% creator fee always goes back, on both legs. The boost only tops
+        // up entries, so a buy-then-sell round trip still pays the DAO's 1% twice.
         let bonus_used =
             if now.saturating_sub(pass.day_window_start) >= DAY_SECS { 0 } else { pass.day_bonus_claimed };
         let boost = if usdc_in {
@@ -465,31 +465,41 @@ pub mod flume_router {
             &[a.authority_signer.to_account_info(), a.market.to_account_info(), a.predict_program.to_account_info()],
             side,
             &[AUTHORITY_SEED, config_key.as_ref(), &[a.flume_config.authority_bump]],
-        )
+        )?;
+
+        let market = predict::read_market(&a.market)?;
+        a.snapshot.total_lp_shares = market.total_lp_shares;
+        a.snapshot.paid = 0;
+        a.snapshot.resolved_ts = Clock::get()?.unix_timestamp;
+        a.snapshot.bump = ctx.bumps.snapshot;
+        Ok(())
     }
 
     /// Pay an LP its share of the LP Shield pool, once, after resolution:
-    /// `lp_shield_pool * lp_shares / total_lp_shares`.
+    /// `lp_shield_pool * lp_shares / total_lp_shares at resolution`, and never
+    /// more in total than the pool.
     pub fn claim_lp_shield(ctx: Context<ClaimLpShield>) -> Result<()> {
         let a = ctx.accounts;
         // No telemetry account in this instruction (the client does not send
         // one), so a late arrival is booked to the pools but not to the counter.
         sync_external_fees(&mut a.flume_config, a.creator_usdc.amount)?;
 
-        let market = predict::read_market(&a.market)?;
         let lp_shares = predict::read_lp_shares(&a.lp_position, a.market.key, a.lp_owner.key)?;
-        require!(market.resolved, FlumeError::MarketNotResolved);
 
-        // Shares are fixed-point with 48 fractional bits. Dropping 32 of them
-        // keeps the product with a u64 pool inside a u128 for any real pool.
+        // Shares are fixed-point. Dropping 32 fractional bits keeps the product
+        // with a u64 pool inside a u128 for any real pool. The share count can
+        // only have shrunk since resolution (withdrawals burn shares), and the
+        // running total caps what a late deposit could add.
         let lp_scaled = lp_shares >> 32;
-        let total_scaled = market.total_lp_shares >> 32;
+        let total_scaled = a.snapshot.total_lp_shares >> 32;
         require!(lp_scaled > 0 && total_scaled > 0, FlumeError::ZeroLpShares);
-        let payout = (a.flume_config.lp_shield_pool as u128)
+        let share = (a.flume_config.lp_shield_pool as u128)
             .checked_mul(lp_scaled)
             .and_then(|v| v.checked_div(total_scaled))
             .and_then(|v| u64::try_from(v).ok())
             .ok_or(FlumeError::MathOverflow)?;
+        let payout = share.min(a.flume_config.lp_shield_pool.saturating_sub(a.snapshot.paid));
+        a.snapshot.paid = add(a.snapshot.paid, payout)?;
 
         if payout > 0 {
             let config_key = a.flume_config.key();
@@ -514,11 +524,14 @@ pub mod flume_router {
     /// Start moving a FlumePass to `new_wallet`. Needs a fresh attestation
     /// binding this nullifier to the new wallet, and takes effect 24 hours
     /// later through `finalize_rebind`. A new request replaces a pending one.
+    /// The attestation carries `REBIND_PREFIX`, so a registration attestation
+    /// cannot start a rebind.
     pub fn request_rebind(ctx: Context<RequestRebind>, expiry_ts: i64) -> Result<()> {
         let a = ctx.accounts;
         let now = Clock::get()?.unix_timestamp;
         require!(now <= expiry_ts, FlumeError::AttestationExpired);
-        let message = ed25519::attestation_message(a.new_wallet.key, &a.flume_pass.nullifier_hash, expiry_ts);
+        let message =
+            ed25519::attestation_message(ed25519::REBIND_PREFIX, a.new_wallet.key, &a.flume_pass.nullifier_hash, expiry_ts);
         ed25519::verify_ed25519_attestation(&a.ix_sysvar, &a.flume_config.verifier_pubkey, &message)?;
 
         a.flume_pass.pending_wallet = a.new_wallet.key();
@@ -587,6 +600,36 @@ pub mod flume_router {
             let swept = sync_external_fees(&mut a.flume_config, a.creator_usdc.amount)?;
             a.telemetry.bypass_bot_fees_captured = add(a.telemetry.bypass_bot_fees_captured, swept)?;
         }
+        Ok(())
+    }
+
+    /// Once the claim window after resolution has closed, sweep everything left in
+    /// the vault (unclaimed LP Shield, unspent rebate surplus, treasury) to
+    /// `destination_usdc`. Admin only. Without it, a resolved market's surplus
+    /// would be stuck: nothing can spend it once PREDICT stops taking swaps.
+    pub fn close_out_market(ctx: Context<CloseOutMarket>) -> Result<()> {
+        let a = ctx.accounts;
+        require!(
+            Clock::get()?.unix_timestamp >= a.snapshot.resolved_ts + CLAIM_WINDOW_SECS,
+            FlumeError::ClaimWindowOpen
+        );
+        sync_external_fees(&mut a.flume_config, a.creator_usdc.amount)?;
+        let amount = a.creator_usdc.amount;
+        let config_key = a.flume_config.key();
+        transfer_usdc(
+            &a.token_program,
+            &a.collateral_mint,
+            a.creator_usdc.to_account_info(),
+            a.destination_usdc.to_account_info(),
+            a.authority_signer.to_account_info(),
+            amount,
+            &[&[AUTHORITY_SEED, config_key.as_ref(), &[a.flume_config.authority_bump]]],
+        )?;
+        a.snapshot.paid = a.flume_config.lp_shield_pool;
+        a.flume_config.human_rebate_surplus = 0;
+        a.flume_config.protocol_treasury_accrued = 0;
+        a.flume_config.tracked_vault_balance = 0;
+        emit!(MarketClosedOutEvent { market: a.flume_config.market, destination: a.destination_usdc.key(), amount });
         Ok(())
     }
 
@@ -822,6 +865,8 @@ pub struct SwapPublic<'info> {
 
 #[derive(Accounts)]
 pub struct ResolveMarketAdmin<'info> {
+    /// Pays the snapshot's rent.
+    #[account(mut)]
     pub admin: Signer<'info>,
     #[account(
         mut,
@@ -849,7 +894,16 @@ pub struct ResolveMarketAdmin<'info> {
     /// CHECK: address-checked.
     #[account(address = PREDICT_PROGRAM_ID)]
     pub predict_program: UncheckedAccount<'info>,
+    #[account(
+        init,
+        payer = admin,
+        space = 8 + ShieldSnapshot::INIT_SPACE,
+        seeds = [SHIELD_SEED, flume_config.key().as_ref()],
+        bump
+    )]
+    pub snapshot: Box<Account<'info, ShieldSnapshot>>,
     pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -871,6 +925,9 @@ pub struct ClaimLpShield<'info> {
     pub collateral_mint: Box<InterfaceAccount<'info, Mint>>,
     /// CHECK: owner, PDA derivation and layout checked when read.
     pub lp_position: UncheckedAccount<'info>,
+    /// Exists once the market is resolved.
+    #[account(mut, seeds = [SHIELD_SEED, flume_config.key().as_ref()], bump = snapshot.bump)]
+    pub snapshot: Box<Account<'info, ShieldSnapshot>>,
     /// Creating this is what stops a second claim.
     #[account(
         init,
@@ -955,6 +1012,30 @@ pub struct SweepStrayFees<'info> {
         associated_token::token_program = token_program
     )]
     pub creator_usdc: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+#[derive(Accounts)]
+pub struct CloseOutMarket<'info> {
+    pub admin: Signer<'info>,
+    #[account(mut, has_one = admin @ FlumeError::UnauthorizedAdmin, has_one = collateral_mint)]
+    pub flume_config: Box<Account<'info, FlumeConfig>>,
+    /// CHECK: this program's 0-byte PDA; signs the payout.
+    #[account(seeds = [AUTHORITY_SEED, flume_config.key().as_ref()], bump = flume_config.authority_bump)]
+    pub authority_signer: UncheckedAccount<'info>,
+    #[account(mut, seeds = [SHIELD_SEED, flume_config.key().as_ref()], bump = snapshot.bump)]
+    pub snapshot: Box<Account<'info, ShieldSnapshot>>,
+    pub collateral_mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(
+        mut,
+        associated_token::mint = collateral_mint,
+        associated_token::authority = authority_signer,
+        associated_token::token_program = token_program
+    )]
+    pub creator_usdc: Box<InterfaceAccount<'info, TokenAccount>>,
+    /// Not the vault itself: Anchor rejects the same account passed twice as writable.
+    #[account(mut, token::mint = collateral_mint)]
+    pub destination_usdc: Box<InterfaceAccount<'info, TokenAccount>>,
     pub token_program: Interface<'info, TokenInterface>,
 }
 

@@ -30,6 +30,9 @@ export const telemetryPda = (program: PublicKey, market: PublicKey) =>
 /** Global per human: seeded by the World ID nullifier, not by a wallet. */
 export const flumePassPda = (program: PublicKey, nullifier: Uint8Array) =>
   pda([seed("flume_pass"), nullifier], program);
+/** Taken at resolution: PREDICT's total LP shares then, and the LP Shield paid out since. */
+export const shieldSnapshotPda = (program: PublicKey, config: PublicKey) =>
+  pda([seed("shield"), config.toBytes()], program);
 export const lpShieldClaimedPda = (program: PublicKey, market: PublicKey, owner: PublicKey) =>
   pda([seed("claimed"), market.toBytes(), owner.toBytes()], program);
 /** PREDICT's own LP position PDA. */

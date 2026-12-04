@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { RpContext } from "@worldcoin/idkit";
 import { WORLD_ID } from "@/lib/config";
@@ -31,7 +31,7 @@ const STEP_LABEL: Record<Exclude<Step, "idle">, string> = {
  * the relayer. `saving` is what the pass would take off the order on screen.
  */
 export function VerifyPanel({ market, saving }: { market: MarketView; saving: number }) {
-  const { mode, cluster, publicKey, register, setWalletMenu } = useFlume();
+  const { mode, cluster, publicKey, register, setWalletMenu, refresh } = useFlume();
   const [step, setStep] = useState<Step>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
   /** An attestation the relayer could not sponsor; the trader may pay the rent. */
@@ -43,6 +43,23 @@ export function VerifyPanel({ market, saving }: { market: MarketView; saving: nu
   const wallet = publicKey?.toBase58() ?? null;
   const busy = step !== "idle";
 
+  // The panel unmounts once the pass shows up. Ask again until it does; if the
+  // RPC still has not shown it after 20 s, let the user go on rather than spin.
+  useEffect(() => {
+    if (step !== "loading-pass") return;
+    let tries = 0;
+    const id = setInterval(() => {
+      if (++tries <= 10) return refresh();
+      clearInterval(id);
+      setStep("idle");
+      setProblem({
+        title: "Pass not showing yet",
+        message: "The registration landed, but the RPC has not returned the pass yet. Reload the page in a moment.",
+      });
+    }, 2000);
+    return () => clearInterval(id);
+  }, [step, refresh]);
+
   async function registerWith(att: Attestation, selfPay: boolean) {
     setProblem(null);
     setUnsponsored(null);
@@ -51,7 +68,7 @@ export function VerifyPanel({ market, saving }: { market: MarketView; saving: nu
       setStep("loading-pass");
     } catch (e) {
       setStep("idle");
-      if (e instanceof ApiFailure && e.code === "RELAYER_PAUSED") setUnsponsored(att);
+      if (e instanceof ApiFailure && (e.code === "RELAYER_PAUSED" || e.code === "RATE_LIMITED")) setUnsponsored(att);
       else setProblem(problemOf(e));
     }
   }

@@ -1,6 +1,8 @@
 # dependencies and build output
 node_modules/
-target/
+# target/ is build output, except the IDL: scripts/admin.ts and the arena worker read it
+target/*
+!target/idl/
 .next/
 out/
 *.tsbuildinfo

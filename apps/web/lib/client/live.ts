@@ -96,7 +96,26 @@ async function send(
   const signed = await ctx.signTransaction(tx);
   ctx.onPhase?.("confirming");
   const signature = await ctx.connection.sendRawTransaction(signed.serialize(), { maxRetries: 3, skipPreflight });
-  const res = await ctx.connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+  let res;
+  try {
+    res = await ctx.connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+  } catch {
+    // The wait gave up (block height passed, socket dropped), which does not mean
+    // the transaction did not land: ask the cluster before telling the user anything.
+    const status = (await ctx.connection.getSignatureStatuses([signature], { searchTransactionHistory: true }).catch(() => null))
+      ?.value[0];
+    if (!status || (!status.err && status.confirmationStatus === "processed")) {
+      const err = new TxError(
+        "Not confirmed",
+        "The network did not confirm it in time, and it may still land. Check the explorer before sending it again.",
+      );
+      err.signature = signature;
+      err.cluster = ctx.cfg.cluster;
+      throw err;
+    }
+    if (!status.err) return signature;
+    res = { value: { err: status.err } };
+  }
   if (res.value.err) {
     const info = await ctx.connection
       .getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 })
@@ -105,6 +124,7 @@ async function send(
       explainLogs(info?.meta?.logMessages, programs(ctx.cfg)) ??
       new TxError("Transaction failed", `It landed, but the program rejected it (${JSON.stringify(res.value.err)}).`);
     err.signature = signature;
+    err.cluster = ctx.cfg.cluster;
     throw err;
   }
   return signature;
@@ -161,7 +181,7 @@ export interface SwapOrder {
   dir: Direction;
   amountIn: number;
   minOutput: number;
-  /** The YES price the quote was computed at; `swap_public` prices its surcharge from it. */
+  /** The YES price the quote was computed at. The program prices its surcharge from its own reading; this argument is not used for it. */
   currentYesBps: number;
   /** Address of the trader's FlumePass; required on the Verified Channel. */
   flumePass?: string | null;

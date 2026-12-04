@@ -54,6 +54,8 @@ for f in arena.env arena-bot-live.json arena-human-live.json; do
 done
 
 echo "== build"
+# Stopped first, so a failed build leaves the services down instead of half-updated.
+systemctl stop flume-web flume-arena 2>/dev/null || true
 cd "$APP/apps/web"
 npm ci --no-audit --no-fund
 npm run build

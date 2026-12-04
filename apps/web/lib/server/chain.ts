@@ -133,7 +133,10 @@ async function readMarkets(cluster: Cluster): Promise<MarketsResponse> {
       },
     });
   });
-  markets.sort((a, b) => a.pool.endTs - b.pool.endTs);
+  // Open markets first, soonest end first; ended ones after, most recent first.
+  const nowSecs = Math.floor(Date.now() / 1000);
+  const closed = (m: (typeof markets)[number]) => m.pool.resolved || m.pool.endTs <= nowSecs;
+  markets.sort((a, b) => Number(closed(a)) - Number(closed(b)) || (closed(a) ? b.pool.endTs - a.pool.endTs : a.pool.endTs - b.pool.endTs));
   return { cluster, slot, fetchedAt: Date.now(), markets };
 }
 
@@ -142,10 +145,10 @@ async function readMarkets(cluster: Cluster): Promise<MarketsResponse> {
 const CACHE_MS = 4000;
 const cache = new Map<Cluster, { at: number; value: Promise<MarketsResponse> }>();
 
-/** Markets for a cluster, cached for a few seconds so polling tabs share one read. */
-export function loadMarkets(cluster: Cluster): Promise<MarketsResponse> {
+/** Markets for a cluster, cached for a few seconds so polling tabs share one read. `fresh` skips the cache (right after a trade). */
+export function loadMarkets(cluster: Cluster, fresh = false): Promise<MarketsResponse> {
   const hit = cache.get(cluster);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value;
   const value = readMarkets(cluster);
   cache.set(cluster, { at: Date.now(), value });
   value.catch(() => cache.delete(cluster));

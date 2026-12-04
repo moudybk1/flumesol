@@ -34,6 +34,7 @@ import {
   flumePassPda,
   lpPositionPda,
   lpShieldClaimedPda,
+  shieldSnapshotPda,
   telemetryPda,
   tokenAmount,
 } from "../apps/web/lib/flume/accounts.ts";
@@ -66,6 +67,7 @@ import {
   idl as routerIdl,
   idlIx,
   marketAddresses,
+  closeOutIx,
   resolveIx as adminResolveIx,
   routerIx,
   withdrawTreasuryIx,
@@ -394,8 +396,19 @@ type Market = ReturnType<typeof world>;
 
 // ---------------------------------------------------------------- client-shaped transactions
 
-function attestationIx(w: World, walletKey: any, nullifier: Uint8Array, expiryTs: number, signer = w.verifier) {
-  const message = registrationMessage(walletKey, nullifier, expiryTs);
+/** `request_rebind`'s message: the registration layout under its own prefix. */
+const rebindMessage = (walletKey: any, nullifier: Uint8Array, expiryTs: number) =>
+  Buffer.concat([Buffer.from("FLUME_REBIND"), registrationMessage(walletKey, nullifier, expiryTs).subarray(12)]);
+
+function attestationIx(
+  w: World,
+  walletKey: any,
+  nullifier: Uint8Array,
+  expiryTs: number,
+  signer = w.verifier,
+  build = registrationMessage,
+) {
+  const message = build(walletKey, nullifier, expiryTs);
   return Ed25519Program.createInstructionWithPublicKey({
     publicKey: signer.publicKey.toBytes(),
     message,
@@ -683,6 +696,7 @@ test("the IDL is the interface the web client encodes: discriminators, account o
         market,
         collateral_mint: usdc,
         lp_position: lpPositionPda(PREDICT, market, trader),
+        snapshot: shieldSnapshotPda(ROUTER, flumeConfig),
         claimed: lpShieldClaimedPda(ROUTER, market, trader),
         creator_usdc: ata(usdc, authority),
         lp_owner_usdc: ata(usdc, trader),
@@ -701,11 +715,11 @@ test("account sizes and the pass's wallet offset equal the client's", () => {
   assert.equal(layout(routerIdl, "FlumePass").offsets.bound_wallet, PASS_WALLET_OFFSET);
 });
 
-test("the IDL's errors are the client's table: 13 codes, 6000 to 6012, same names", () => {
+test("the IDL's errors are the client's table: 14 codes, 6000 to 6013, same names", () => {
   const fromIdl = Object.fromEntries(routerIdl.errors.map((e: any) => [e.code, e.name]));
   const fromClient = Object.fromEntries(Object.entries(FLUME_ERRORS).map(([code, e]) => [code, e.name]));
   assert.deepEqual(fromIdl, fromClient);
-  assert.deepEqual(Object.keys(fromIdl), Array.from({ length: 13 }, (_, i) => String(6000 + i)));
+  assert.deepEqual(Object.keys(fromIdl), Array.from({ length: 14 }, (_, i) => String(6000 + i)));
 });
 
 test("the hand-written PREDICT interface in predict.rs matches PREDICT's IDL", () => {
@@ -1217,8 +1231,10 @@ test("claim_lp_shield: pro rata, once per LP, after resolution", () => {
   const pool = config(w).lpShieldPool;
   assert.equal(pool, 8 * USDC);
 
-  // 6007: nothing to claim before resolution.
-  rejectsWith(w, [claimIx(w, w.lpA.publicKey)], [w.lpA], 6007);
+  // Nothing to claim before resolution: the snapshot resolution creates does not exist yet.
+  const early = reject(w, [claimIx(w, w.lpA.publicKey)], [w.lpA]);
+  assert.equal(early.code, 3012, early.text);
+  assert.match(early.logs, /caused by account: snapshot\. Error Code: AccountNotInitialized/, early.text);
   resolve(w);
 
   const shares = (lp: any) => BigInt(readLpPosition(w, lp.publicKey).shares.toString());
@@ -1239,6 +1255,7 @@ test("claim_lp_shield: pro rata, once per LP, after resolution", () => {
   assert.equal(vaultBalance(w), vault - owed(w.lpA) - owed(w.lpB));
   assert.equal(config(w).trackedVaultBalance, vaultBalance(w));
   assert.equal(config(w).lpShieldPool, pool, "the pool is the total every LP's share is taken from");
+  assert.equal(snapshotOf(w).paid, owed(w.lpA) + owed(w.lpB));
 
   // A second claim is rejected and pays nothing.
   const before = usdcAt(w, w.lpA.publicKey);
@@ -1277,6 +1294,85 @@ test("claim_lp_shield rejects accounts that are not PREDICT's, empty positions a
   assert.equal(vaultBalance(w), config(w).trackedVaultBalance, "nothing left the vault");
 });
 
+const snapshotOf = (w: World) => {
+  const d = Buffer.from(dataOf(w, shieldSnapshotPda(ROUTER, w.config))!);
+  return { totalLpShares: d.readBigUInt64LE(8) + (d.readBigUInt64LE(16) << 64n), paid: Number(d.readBigUInt64LE(24)), resolvedTs: Number(d.readBigInt64LE(32)) };
+};
+
+test("claim_lp_shield divides by the shares at resolution, so withdrawals cannot inflate a later claim", () => {
+  const w = world();
+  const trader = wallet(w, 2_000 * USDC);
+  publicBuy(w, trader, "usdcToYes", 1_000 * USDC);
+  fundSurplus(w, 50 * USDC);
+  const pool = config(w).lpShieldPool;
+  resolve(w);
+  const shares = (lp: any) => BigInt(readLpPosition(w, lp.publicKey).shares.toString());
+  const total = BigInt(readMarket(w).total_lp_shares.toString());
+  assert.equal(snapshotOf(w).totalLpShares, total);
+  assert.equal(snapshotOf(w).resolvedTs, now(w));
+  const owed = (lp: any) => Number((BigInt(pool) * (shares(lp) >> 32n)) / (total >> 32n));
+  const owedB = owed(w.lpB);
+  const surplus = config(w).humanRebateSurplus;
+
+  send(w, [claimIx(w, w.lpA.publicKey)], [w.lpA]);
+  // LP A withdraws: PREDICT burns its shares, so the live total is LP B's alone.
+  poke(w, w.market, "Market", "total_lp_shares", shares(w.lpB));
+  poke(w, lpPositionPda(PREDICT, w.market, w.lpA.publicKey), "LpPosition", "shares", 0n);
+  const before = usdcAt(w, w.lpB.publicKey);
+  send(w, [claimIx(w, w.lpB.publicKey)], [w.lpB]);
+  assert.equal(usdcAt(w, w.lpB.publicKey) - before, owedB, "LP B gets its share of the pool, not the whole pool");
+  assert.equal(config(w).humanRebateSurplus, surplus, "the surplus is untouched");
+  assert.ok(snapshotOf(w).paid <= pool);
+});
+
+test("claim_lp_shield never pays out more than the pool in total, whatever a position claims to hold", () => {
+  const w = world();
+  const trader = wallet(w, 2_000 * USDC);
+  const late = wallet(w, 1 * USDC);
+  addLiquidity(w, late, 1 * USDC);
+  publicBuy(w, trader, "usdcToYes", 1_000 * USDC);
+  fundSurplus(w, 50 * USDC);
+  const pool = config(w).lpShieldPool;
+  resolve(w);
+  send(w, [claimIx(w, w.lpA.publicKey)], [w.lpA]);
+  const surplus = config(w).humanRebateSurplus;
+  const paidBefore = snapshotOf(w).paid;
+  // A position grown after resolution (say a late deposit) to the size of the whole snapshot.
+  poke(w, lpPositionPda(PREDICT, w.market, late.publicKey), "LpPosition", "shares", snapshotOf(w).totalLpShares);
+  const before = usdcAt(w, late.publicKey);
+  send(w, [claimIx(w, late.publicKey)], [late]);
+  assert.equal(snapshotOf(w).paid, pool, "capped at what was left of the pool");
+  assert.equal(usdcAt(w, late.publicKey) - before, pool - paidBefore);
+  assert.equal(config(w).humanRebateSurplus, surplus, "the surplus is never touched");
+});
+
+test("close_out_market: admin only, 30 days after resolution, sweeps the vault and stops further payouts", () => {
+  const w = world();
+  const trader = wallet(w, 2_000 * USDC);
+  publicBuy(w, trader, "usdcToYes", 1_000 * USDC);
+  fundSurplus(w, 50 * USDC);
+  resolve(w);
+  send(w, [claimIx(w, w.lpA.publicKey)], [w.lpA]);
+  const dest = wallet(w, 1 * USDC);
+  const closeIx = (admin: any) => closeOutIx(admin, w.usdc, MARKET_ID, ata(w.usdc, dest.publicKey));
+  rejectsWith(w, [closeIx(w.admin.publicKey)], [w.admin], 6013);
+  advance(w, 30 * 86_400);
+  rejectsWith(w, [closeIx(trader.publicKey)], [trader], 6012);
+  const vault = vaultBalance(w);
+  assert.ok(vault >= 50 * USDC);
+  const before = usdcAt(w, dest.publicKey);
+  send(w, [closeIx(w.admin.publicKey)], [w.admin]);
+  assert.equal(usdcAt(w, dest.publicKey) - before, vault);
+  assert.equal(vaultBalance(w), 0);
+  assert.equal(config(w).humanRebateSurplus, 0);
+  assert.equal(config(w).trackedVaultBalance, 0);
+  assert.equal(snapshotOf(w).paid, config(w).lpShieldPool);
+  // LP B claims late: nothing left, nothing moves.
+  const b = usdcAt(w, w.lpB.publicKey);
+  send(w, [claimIx(w, w.lpB.publicKey)], [w.lpB]);
+  assert.equal(usdcAt(w, w.lpB.publicKey), b);
+});
+
 // ================================================================ wallet rebind
 
 test("hourly cap drains over the hour: no second 1,000 USDC burst at a window boundary", () => {
@@ -1310,10 +1406,10 @@ test("rebind: a fresh attestation, a 24-hour timelock (6011), then the pass foll
   const h = human(w, 100 * USDC);
   const next = wallet(w, 100 * USDC);
   const stranger = wallet(w);
-  const requestIxs = (walletKey: any, o: { attestedWallet?: any; signer?: any } = {}) => {
+  const requestIxs = (walletKey: any, o: { attestedWallet?: any; signer?: any; build?: typeof registrationMessage } = {}) => {
     const expiryTs = now(w) + 60;
     return [
-      attestationIx(w, o.attestedWallet ?? walletKey, h.nullifier, expiryTs, o.signer ?? w.verifier),
+      attestationIx(w, o.attestedWallet ?? walletKey, h.nullifier, expiryTs, o.signer ?? w.verifier, o.build ?? rebindMessage),
       routerIx(
         "request_rebind",
         { expiry_ts: bn(expiryTs) },
@@ -1326,6 +1422,8 @@ test("rebind: a fresh attestation, a 24-hour timelock (6011), then the pass foll
   // Only the verifier can start a rebind, and only for the wallet it attested.
   rejectsWith(w, requestIxs(stranger.publicKey, { signer: Keypair.generate() }), [stranger], 6001);
   rejectsWith(w, requestIxs(stranger.publicKey, { attestedWallet: next.publicKey }), [stranger], 6001);
+  // A registration attestation, valid as it is, cannot start a rebind.
+  rejectsWith(w, requestIxs(next.publicKey, { build: registrationMessage }), [next], 6001);
 
   send(w, requestIxs(next.publicKey), [next]);
   let pass = passOf(w, h);

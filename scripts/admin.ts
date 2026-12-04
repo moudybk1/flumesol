@@ -8,6 +8,7 @@
  *   fund-surplus   --market-id <u64> --amount <USDC, e.g. 15>
  *   resolve        --market-id <u64> --side yes|no
  *   withdraw-treasury --market-id <u64> [--to <USDC token account>]
+ *   close-out      --market-id <u64> [--to <USDC token account>]   (30 days after resolution: sweeps what LPs left unclaimed, the unspent surplus and the treasury)
  *   sweep          --market-id <u64>   (anyone: books fees a bot paid to a stray authority-owned account)
  *   create-control --market-id <u64> --end-ts <unix seconds> --name <1-64 bytes> --mint <collateral mint>
  *                  [--initial-price-bps 5000]
@@ -35,7 +36,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { PREDICT_PROGRAM_ID } from "../apps/web/lib/config.ts";
-import { authoritySignerPda, decodeFlumeConfig, flumeConfigPda, telemetryPda } from "../apps/web/lib/flume/accounts.ts";
+import { authoritySignerPda, decodeFlumeConfig, flumeConfigPda, shieldSnapshotPda, telemetryPda } from "../apps/web/lib/flume/accounts.ts";
 
 const webRequire = createRequire(new URL("../apps/web/package.json", import.meta.url));
 const {
@@ -112,6 +113,8 @@ export function marketAddresses(marketId: bigint, mint: any) {
     /** The 0-byte PDA that is the market's authority on PREDICT. */
     authority,
     telemetry: telemetryPda(PROGRAM, market),
+    /** Created at resolution: total LP shares then, and LP Shield paid since. */
+    snapshot: shieldSnapshotPda(PROGRAM, config),
     /** The router's vault: the authority PDA's USDC account, where PREDICT pays the creator fee. */
     vault: spl.getAssociatedTokenAddressSync(mint, authority, true),
     programData: pda([PROGRAM.toBuffer()], UPGRADEABLE_LOADER),
@@ -223,6 +226,26 @@ export function resolveIx(admin: any, mint: any, marketId: bigint, winningSide: 
       collateral_mint: mint,
       creator_usdc: a.vault,
       predict_program: PREDICT,
+      snapshot: a.snapshot,
+      token_program: spl.TOKEN_PROGRAM_ID,
+    },
+  );
+}
+
+/** `close_out_market`: 30 days after resolution, everything left in the vault to `destination`. */
+export function closeOutIx(admin: any, mint: any, marketId: bigint, destination: any) {
+  const a = marketAddresses(marketId, mint);
+  return routerIx(
+    "close_out_market",
+    {},
+    {
+      admin,
+      flume_config: a.config,
+      authority_signer: a.authority,
+      snapshot: a.snapshot,
+      collateral_mint: mint,
+      creator_usdc: a.vault,
+      destination_usdc: destination,
       token_program: spl.TOKEN_PROGRAM_ID,
     },
   );
@@ -373,10 +396,12 @@ async function main() {
       ixs = strays.map((t: any) => sweepIx(mint, marketId, t.pubkey));
       break;
     }
-    case "withdraw-treasury": {
+    case "withdraw-treasury":
+    case "close-out": {
       const mint = await mintOf();
       const own = spl.getAssociatedTokenAddressSync(mint, admin.publicKey);
-      ixs = [withdrawTreasuryIx(admin.publicKey, mint, marketId, values.to ? new PublicKey(values.to) : own)];
+      const build = positionals[0] === "close-out" ? closeOutIx : withdrawTreasuryIx;
+      ixs = [build(admin.publicKey, mint, marketId, values.to ? new PublicKey(values.to) : own)];
       // The admin's own account may not exist yet; one named with --to must.
       if (!values.to) ixs.unshift(spl.createAssociatedTokenAccountIdempotentInstruction(admin.publicKey, own, admin.publicKey, mint));
       break;

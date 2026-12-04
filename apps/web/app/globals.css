@@ -1,9 +1,11 @@
 @import "tailwindcss";
 
 /*
- * Flume tokens. Night Circuit (plum / iris / citron) is the brand ground;
- * the terminal surfaces and the two channel colours come from the Brand Kit's
- * `.flume-terminal` block. Corners are square or 2px. Colour fields are flat.
+ * Flume tokens. The three Night Circuit colours (Black Plum, Iris, Citron) are
+ * the Brand Kit's; here plum is the ink, and iris and citron are flat fields on
+ * a pale lilac ground tinted from iris. Mint and amber are the Brand Kit's
+ * Verified and Public status colours. Colour fields are flat: no gradients,
+ * no glow. Cards are white with a plum outline, buttons are pills.
  */
 @theme {
   --color-plum: #231840;
@@ -15,32 +17,45 @@
   /* Secondary text on plum, tinted from the ground's own hue. */
   --color-lilac: #cbc1e8;
 
-  --color-canvas: #101016;
-  --color-panel: #191921;
-  --color-raised: #22222c;
-  --color-line: #2b2a37;
-  --color-line-strong: #423f55;
-  --color-ink: #f3f3f6;
-  --color-dim: #b3b0c1;
-  --color-faint: #918ea4;
+  /* Flat fills. Text on them is always ink. */
+  --color-mint: #57d9a6;
+  --color-amber: #fcc276;
+  --color-coral: #ff8573;
+  --color-mint-soft: #d3f5e6;
+  --color-amber-soft: #feebd1;
+  --color-coral-soft: #ffdcd6;
 
-  --color-verified: #57d9a6;
-  --color-public: #fcc276;
-  --color-danger: #ff8573;
-  /* Chart series: the unprotected control pool. In the dataviz lightness band for dark surfaces. */
-  --color-control: #f2705f;
+  --color-canvas: #f0ecff;
+  --color-panel: #ffffff;
+  --color-raised: #e4dcff;
+  --color-line: #d6ccf4;
+  --color-line-strong: #231840;
+  --color-ink: #231840;
+  --color-dim: #54487a;
+  --color-faint: #6a5f8e;
+
+  /* The same roles as text on a light surface. */
+  --color-verified: #0c6b4b;
+  --color-public: #85490a;
+  --color-danger: #b23324;
+  --color-violet: #5a3ecc;
+  /* Chart series: the unprotected control pool. The Flume series is ink. */
+  --color-control: #c8432f;
 
   --font-sans: var(--font-vietnam), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* The small radius of this system: fields, menu items, bars. */
+  --radius-xs: 0.5rem;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
     background: var(--color-canvas);
-    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-color: var(--color-iris) transparent;
     -webkit-text-size-adjust: 100%;
   }
   body {
@@ -54,16 +69,16 @@
     color: var(--color-plum);
   }
   :focus-visible {
-    outline: 2px solid var(--color-citron);
+    outline: 2px solid var(--focus, var(--color-ink));
     outline-offset: 2px;
   }
   input,
   textarea {
-    caret-color: var(--color-citron);
+    caret-color: var(--color-violet);
   }
   a {
     text-underline-offset: 0.22em;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 1.5px;
   }
   h1,
   h2,
@@ -92,10 +107,64 @@
     letter-spacing: -0.01em;
   }
 
+  /* Display lines: bold capitals, set tight. */
+  .display {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: -0.035em;
+    line-height: 0.98;
+  }
+
+  /* One word on a flat marker block. */
+  .hl {
+    display: inline-block;
+    padding: 0.05em 0.14em 0;
+    margin: 0 -0.04em;
+    border-radius: 0.07em;
+    /* A flat colour as an image, so the hero can swipe it on under words that stay put. */
+    background: linear-gradient(var(--hl, var(--color-citron)), var(--hl, var(--color-citron))) no-repeat left / 100% 100%;
+    color: var(--color-plum);
+    line-height: 0.92;
+  }
+
+  /* A plum region: text, focus ring and quiet buttons flip to suit it. */
+  .on-plum {
+    background: var(--color-plum);
+    color: #fff;
+    --focus: var(--color-citron);
+  }
+
   .panel {
     background: var(--color-panel);
-    border: 1px solid var(--color-line);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 0.875rem;
+  }
+
+  /* The square counter that opens a numbered section. */
+  .badge-n {
+    display: inline-grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 0.375rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  /* A filled chip: a state or a channel, always with its words. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.1875rem 0.625rem;
+    border-radius: 999px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    color: var(--color-ink);
   }
 
   .btn {
@@ -103,97 +172,106 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 2.5rem;
-    padding: 0 1rem;
-    border: 1px solid transparent;
-    border-radius: 2px;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
     font-weight: 600;
     font-size: 0.875rem;
-    line-height: 1;
-    white-space: nowrap;
+    line-height: 1.15;
+    text-align: center;
     transition:
-      background-color 160ms var(--ease-out-expo),
-      border-color 160ms var(--ease-out-expo),
-      color 160ms var(--ease-out-expo);
+      background-color 180ms var(--ease-out-expo),
+      border-color 180ms var(--ease-out-expo),
+      color 180ms var(--ease-out-expo);
   }
   .btn:disabled {
     cursor: not-allowed;
   }
   .btn-primary {
     background: var(--color-citron);
+    border-color: var(--color-plum);
     color: var(--color-plum);
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-citron-hi);
+    background: var(--color-plum);
+    color: var(--color-citron);
   }
   .btn-primary:active:not(:disabled) {
-    background: #c9ee58;
+    background: var(--color-plum-raised);
   }
   .btn-primary:disabled {
     background: var(--color-raised);
+    border-color: var(--color-line);
     color: var(--color-faint);
   }
   .btn-quiet {
-    border-color: var(--color-line-strong);
+    border-color: var(--color-ink);
     color: var(--color-ink);
   }
   .btn-quiet:hover:not(:disabled) {
     background: var(--color-raised);
-    border-color: var(--color-faint);
   }
   .btn-quiet:disabled {
     color: var(--color-faint);
     border-color: var(--color-line);
   }
-  /* The same quiet button, sitting on plum instead of the terminal canvas. */
-  .btn-on-plum {
-    border-color: var(--color-plum-line);
-    color: var(--color-ink);
+  /* On plum the primary keeps its citron; the quiet one is outlined in white. */
+  .on-plum .btn-primary {
+    border-color: var(--color-citron);
   }
-  .btn-on-plum:hover:not(:disabled) {
+  .on-plum .btn-primary:hover:not(:disabled) {
+    background: #fff;
+    border-color: #fff;
+    color: var(--color-plum);
+  }
+  .on-plum .btn-quiet {
+    border-color: #fff;
+    color: #fff;
+  }
+  .on-plum .btn-quiet:hover:not(:disabled) {
     background: var(--color-plum-raised);
-    border-color: var(--color-iris);
   }
 
   .field {
     width: 100%;
-    min-height: 2.75rem;
-    padding: 0 0.75rem;
-    background: var(--color-canvas);
-    border: 1px solid var(--color-line-strong);
-    border-radius: 2px;
+    min-height: 3rem;
+    padding: 0 0.875rem;
+    background: var(--color-panel);
+    border: 1.5px solid var(--color-ink);
+    border-radius: 0.625rem;
     color: var(--color-ink);
-    transition: border-color 160ms var(--ease-out-expo);
+    transition: background-color 180ms var(--ease-out-expo);
   }
   .field::placeholder {
     color: var(--color-faint);
   }
   .field:hover {
-    border-color: var(--color-faint);
+    background: var(--color-canvas);
   }
   .field:focus-visible {
-    outline: none;
-    border-color: var(--color-citron);
+    background: var(--color-panel);
   }
   .field[aria-invalid="true"] {
     border-color: var(--color-danger);
+    background: var(--color-coral-soft);
   }
 
   .link {
-    color: var(--color-ink);
+    color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--color-line-strong);
-    transition: text-decoration-color 160ms var(--ease-out-expo);
+    text-decoration-color: var(--color-iris);
+    transition: text-decoration-color 180ms var(--ease-out-expo);
   }
   .link:hover {
-    text-decoration-color: var(--color-citron);
+    text-decoration-color: currentColor;
   }
 
   .skel {
     display: inline-block;
     min-height: 0.9em;
     background: var(--color-raised);
-    border-radius: 2px;
+    border-radius: 0.5rem;
     color: transparent;
     user-select: none;
   }
@@ -223,13 +301,23 @@
       transform: translateX(260px);
     }
   }
+  /* The hero's marker blocks are swiped on, one after the other. The words never move. */
+  .hl-in {
+    animation: swipe 700ms var(--ease-out-expo) backwards;
+    animation-delay: var(--d, 0ms);
+  }
+  @keyframes swipe {
+    from {
+      background-size: 0% 100%;
+    }
+  }
   /* A value that just changed: one flat flash, then it settles. */
   .tick {
     animation: tick 700ms var(--ease-out-expo);
   }
   @keyframes tick {
     from {
-      background: color-mix(in oklab, var(--color-citron) 26%, transparent);
+      background: var(--color-citron);
     }
     to {
       background: transparent;

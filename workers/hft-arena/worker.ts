@@ -400,6 +400,33 @@ function sizeArb(s: PoolState, refPrice: number, feeRate: (dir: Direction) => nu
   return null;
 }
 
+/**
+ * After a run, the bot and the human sell what they bought back to both pools, so a
+ * run costs the wallets fees, not their USDC, and the pools drift back toward where
+ * they started. Off the record: the client has already closed the stream.
+ */
+async function unwind(pools: Pool[], tag: string) {
+  const SELL_CHUNK = 100 * USDC;
+  for (const [who, trader] of [["bot", ENV.bot!], ["human", ENV.human!]] as const) {
+    for (const p of pools) {
+      const held = await conn.getMultipleAccountsInfo([ata(p.yesMint, trader.publicKey), ata(p.noMint, trader.publicKey)], "confirmed");
+      const sells = [["yesToUsdc", tokenAmount(held[0]?.data)], ["noToUsdc", tokenAmount(held[1]?.data)]] as const;
+      for (const [dir, amount] of sells) {
+        for (let left = amount; left >= USDC / 100; left -= SELL_CHUNK) {
+          const chunk = Math.min(left, SELL_CHUNK);
+          try {
+            const { sig } = await sendTx([trader], directSwapIxs(p, trader.publicKey, dir, chunk));
+            console.log(`[${tag}] unwind: ${who} sold ${usd(chunk)} ${dir === "yesToUsdc" ? "YES" : "NO"} on the ${p.label} pool ${sig}`);
+          } catch (e) {
+            console.warn(`[${tag}] unwind: ${who} could not sell on the ${p.label} pool: ${explain(e).message}`);
+            break;
+          }
+        }
+      }
+    }
+  }
+}
+
 interface Run {
   id: string;
   /** Serialized SSE frames, replayed to late subscribers. */
@@ -420,6 +447,7 @@ async function play(run: Run) {
   let shieldStart = 0;
   let shield = 0;
   let ref = 0.5;
+  let pools: Pool[] = [];
 
   const emit = (action: ArenaAction, pool: ArenaTick["pool"], message: string, extra: Partial<ArenaTick> = {}) => {
     const tick: ArenaTick = {
@@ -450,6 +478,7 @@ async function play(run: Run) {
 
   try {
     const [control, flume] = await Promise.all([loadPool(ENV.controlId, false), loadPool(ENV.protectedId, true)]);
+    pools = [control, flume];
     const [c0, f0] = await Promise.all([snap(control, bot.publicKey), snap(flume, bot.publicKey)]);
     shieldStart = shield = f0.shield;
     ref = c0.state.price;
@@ -621,6 +650,7 @@ async function play(run: Run) {
       ...(err.errorName ? { errorName: err.errorName } : {}),
     });
   }
+  if (pools.length) await unwind(pools, run.id.slice(0, 8)).catch((e) => console.warn(`unwind failed: ${explain(e).message}`));
 }
 
 // ---------------------------------------------------------------- HTTP
@@ -685,7 +715,7 @@ createServer((req, res) => {
   if (!authorized(req)) return failure(res, 401, "UNAUTHORIZED", "Missing or wrong x-arena-secret.");
   if (route === "POST /api/bot-arena/start") return start(res);
   return stream(res, url.searchParams.get("runId"));
-}).listen(ENV.port, () => {
+}).listen(ENV.port, process.env.HOST ?? "127.0.0.1", () => {
   console.log(
     `hft-arena worker on :${ENV.port}. Router ${ENV.program.toBase58()}, control market ${ENV.controlId}, Flume market ${ENV.protectedId}, bot ${ENV.bot!.publicKey.toBase58()}, human ${ENV.human!.publicKey.toBase58()}.`,
   );

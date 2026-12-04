@@ -166,7 +166,6 @@ function ChannelOption({
 }
 
 function ReceiptNote({ receipt, onDismiss }: { receipt: Receipt; onDismiss: () => void }) {
-  const { cluster } = useFlume();
   const buying = isUsdcIn(receipt.dir);
   const token = receipt.dir === "usdcToYes" || receipt.dir === "yesToUsdc" ? "YES" : "NO";
   return (
@@ -192,7 +191,7 @@ function ReceiptNote({ receipt, onDismiss }: { receipt: Receipt; onDismiss: () =
       <p className="mt-1.5 flex items-center justify-between gap-3 text-xs">
         {receipt.signature ? (
           <span>
-            Figures as quoted. <TxLink signature={receipt.signature} cluster={cluster} />
+            Figures as quoted. <TxLink signature={receipt.signature} cluster={receipt.cluster} />
           </span>
         ) : (
           <span>Simulated fill. No transaction was sent.</span>
@@ -273,6 +272,8 @@ export function OrderTicket({ market }: { market: MarketView }) {
             <button type="button" className="btn btn-primary w-full" disabled={busy} onClick={redeem}>
               {phase ? PHASE_LABEL[phase] : `Claim ${usdc(holding)} USDC`}
             </button>
+          ) : balances === null ? (
+            <p className="text-faint">Checking this wallet&rsquo;s balance…</p>
           ) : (
             <p className="text-faint">This wallet holds no {winner.toUpperCase()} tokens to redeem.</p>
           ))}
@@ -365,6 +366,13 @@ export function OrderTicket({ market }: { market: MarketView }) {
     action = (
       <button type="button" className="btn btn-primary w-full" disabled>
         {invalid ? "Enter a valid amount" : "Enter an amount"}
+      </button>
+    );
+  } else if (mode === "live" && pass === undefined && !passError && lanePref !== "public") {
+    // Still looking for a pass: sending now would charge a pass holder the public fee.
+    action = (
+      <button type="button" className="btn btn-primary w-full" disabled>
+        Checking for a Flume Pass…
       </button>
     );
   } else if (have !== null && amount > have) {
@@ -600,7 +608,8 @@ export function OrderTicket({ market }: { market: MarketView }) {
             {problem.message}
             {problem.signature && (
               <p className="mt-1.5 text-xs">
-                Rejected on chain: <TxLink signature={problem.signature} cluster={cluster} />
+                {problem.title === "Not confirmed" ? "Transaction:" : "Rejected on chain:"}{" "}
+                <TxLink signature={problem.signature} cluster={problem.cluster ?? cluster} />
               </p>
             )}
           </Notice>
@@ -608,7 +617,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
 
         {action}
 
-        {pass === null && !needsWallet && <VerifyPanel market={market} saving={saving} />}
+        {pass === null && !needsWallet && <VerifyPanel key={publicKey?.toBase58()} market={market} saving={saving} />}
         {pass === null && needsWallet && (
           <p className="flex items-start gap-2 text-xs text-dim">
             <Icon name="verified" className="mt-px text-verified" />

@@ -48,7 +48,8 @@ flowchart LR
 
 - `programs/flume_router`: the Anchor program. `create_flume_market`, `register_flume_pass`,
   `swap_verified`, `swap_public`, `resolve_market_admin`, `claim_lp_shield`, plus
-  `fund_rebate_surplus`, `sweep_stray_fees`, `withdraw_treasury` and a two-step wallet rebind. The
+  `fund_rebate_surplus`, `sweep_stray_fees`, `withdraw_treasury`, `close_out_market` and a two-step
+  wallet rebind. The
   hourly cap on verified volume drains continuously over the hour rather than resetting at a window
   boundary, so no two-window burst is possible.
 - `apps/web`: the Next.js app (trade terminal, HFT attack arena, LP Shield, stats) and its API routes:
@@ -73,7 +74,7 @@ Open http://localhost:3000. With no `.env.local` every screen runs the simulatio
 [apps/web/README.md](apps/web/README.md#go-live).
 
 ```bash
-npm test                    # router tests (builds the PREDICT stand-in first)
+npm install && npm test     # router tests (builds the PREDICT stand-in first)
 cd apps/web && npm test     # pricing, fee rules, simulation
 ```
 
@@ -81,7 +82,8 @@ Building the program needs Anchor 1.2.2 and the Solana CLI: `anchor build`.
 
 ## Deploying
 
-Devnet, from the repo root, after `anchor build`. Put about 5 devnet SOL in `.keys/admin.json` (it
+Devnet, from the repo root, after `anchor build` and `npm install` in `apps/web` (the scripts use
+its packages; Node 22.18 or newer runs them). Put about 5 devnet SOL in `.keys/admin.json` (it
 becomes the program's upgrade authority; the 370 KB program alone needs about 3), then:
 
 ```bash
@@ -117,10 +119,20 @@ program is retired.
 
 ## Known limits
 
-- **LP Shield timing.** The shield is shared by each LP's share of the pool when they claim. An LP who
+- **LP Shield timing.** The shield is shared by each LP's share of the pool at resolution. An LP who
   deposits just before resolution receives a share of fees earned before they joined. Fixing this
   needs deposits routed through the router so it can checkpoint them; PREDICT's `LpPosition` records
-  no deposit time.
+  no deposit time. Resolution snapshots PREDICT's total LP shares, so LPs withdrawing afterwards
+  cannot inflate a later claim, and the claims together never exceed the pool. An LP who claims
+  before a late bypass fee is synced does not get a share of that fee. Thirty days after resolution
+  the admin can `close_out_market` (`node scripts/admin.ts close-out`), which sweeps what is left
+  (unclaimed shield, unspent surplus, treasury); without it the surplus of a resolved market would
+  be stuck.
+- **Surcharge on the price before the trade.** The Public Channel surcharge is set by where the
+  price is when an order arrives and how fast it just moved, not by where the order takes it. A
+  bot can avoid it by calling PREDICT directly anyway; the LP Shield still books its 1%.
+- **Wallet rebind** (`request_rebind`, `finalize_rebind`) exists on chain with a 24-hour timelock
+  and its own attestation prefix (`FLUME_REBIND`), but no web route issues rebind attestations yet.
 - **Bypass capture, measured against PREDICT's own program** (`scripts/e2e-lifecycle.ts` on a
   validator with PREDICT cloned from devnet). A direct PREDICT swap must name an account owned by
   the market authority to receive the 1% creator fee: leaving it out fails with PREDICT's
