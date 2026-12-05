@@ -13,14 +13,14 @@ export interface ArenaPoint {
 
 /*
  * Two series, one axis, both in USDC. Colours are fixed to the entity:
- * the control pool is coral, the Flume pool is the brand's citron. Citron sits
- * above the usual lightness band for dark surfaces (it is the Brand Kit's
- * colour, not ours to re-step), so identity never rests on colour alone: both
- * lines are labelled at their ends and keyed in the legend.
+ * the control pool is vermilion, the Flume pool is ink and drawn heavier.
+ * Both hold their contrast on warm white and on porcelain, and identity never
+ * rests on colour alone: both lines are labelled at their ends and keyed in
+ * the legend. The grid is ink at low opacity, so it suits any flat ground.
  */
 const SERIES = [
-  { key: "control", name: "Plain PREDICT pool", short: "Control", color: "var(--color-control)" },
-  { key: "flume", name: "Same pool behind Flume", short: "Flume", color: "var(--color-citron)" },
+  { key: "control", name: "Plain PREDICT pool", short: "Control", color: "var(--color-vermilion)", width: 2 },
+  { key: "flume", name: "Same pool behind Flume", short: "Flume", color: "var(--color-ink)", width: 3 },
 ] as const;
 
 const HEIGHT = 264;
@@ -45,7 +45,8 @@ export function ArenaChart({ points, elapsed, duration }: { points: ArenaPoint[]
     return () => ro.disconnect();
   }, []);
 
-  const innerW = width - M.left - M.right;
+  // The right margin holds the end labels; with nothing plotted the grid takes the room.
+  const innerW = width - M.left - (points.length ? M.right : 16);
   const innerH = HEIGHT - M.top - M.bottom;
   const values = points.flatMap((p) => [p.control, p.flume]);
   const hi = Math.max(0, ...values);
@@ -100,11 +101,11 @@ export function ArenaChart({ points, elapsed, duration }: { points: ArenaPoint[]
 
   return (
     <figure>
-      <figcaption className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-dim">
-        <span className="mr-auto text-ink">LP profit and loss, USDC</span>
+      <figcaption className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-ink/75">
+        <span className="w-full font-semibold text-ink sm:mr-auto sm:w-auto">LP profit and loss, USDC</span>
         {SERIES.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: s.color }} />
+            <span aria-hidden="true" className="w-4 rounded-full" style={{ background: s.color, height: s.width }} />
             {s.name}
           </span>
         ))}
@@ -134,21 +135,21 @@ export function ArenaChart({ points, elapsed, duration }: { points: ArenaPoint[]
                 x2={M.left + innerW}
                 y1={y(v)}
                 y2={y(v)}
-                className={v === 0 ? "stroke-line-strong" : "stroke-line"}
+                className={v === 0 ? "stroke-ink/60" : "stroke-ink/15"}
                 strokeWidth={1}
               />
-              <text x={M.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="num fill-faint text-[11px]">
+              <text x={M.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="num fill-ink/70 text-[12px]">
                 {signedDollars(v, 0)}
               </text>
             </g>
           ))}
           {[0, 10, 20, 30].filter((t) => t <= duration).map((t) => (
-            <text key={t} x={x(t)} y={HEIGHT - 8} textAnchor={t === 0 ? "start" : "middle"} className="num fill-faint text-[11px]">
+            <text key={t} x={x(t)} y={HEIGHT - 8} textAnchor={t === 0 ? "start" : "middle"} className="num fill-ink/70 text-[12px]">
               {t} s
             </text>
           ))}
           {shown && (
-            <line x1={x(shown.t)} x2={x(shown.t)} y1={M.top} y2={M.top + innerH} className="stroke-faint" strokeWidth={1} />
+            <line x1={x(shown.t)} x2={x(shown.t)} y1={M.top} y2={M.top + innerH} className="stroke-ink/50" strokeWidth={1} />
           )}
           {SERIES.map((s) => (
             <path
@@ -156,7 +157,7 @@ export function ArenaChart({ points, elapsed, duration }: { points: ArenaPoint[]
               d={path(s.key)}
               fill="none"
               stroke={s.color}
-              strokeWidth={2}
+              strokeWidth={s.width}
               strokeLinejoin="round"
               strokeLinecap="round"
             />
@@ -165,10 +166,10 @@ export function ArenaChart({ points, elapsed, duration }: { points: ArenaPoint[]
             ends &&
             SERIES.map((s) => (
               <g key={s.key}>
-                <circle cx={x(head)} cy={y(last[s.key])} r={5} fill={s.color} className="stroke-panel" strokeWidth={2} />
+                <circle cx={x(head)} cy={y(last[s.key])} r={5} fill={s.color} />
                 <text x={x(head) + 12} y={ends[s.key]} dy="0.34em" className="fill-ink text-[12px]">
                   <tspan className="num font-medium">{signedDollars(last[s.key])}</tspan>
-                  <tspan dx="6" className="fill-dim text-[11px]">
+                  <tspan dx="6" className="fill-ink/70 text-[12px]">
                     {s.short}
                   </tspan>
                 </text>
@@ -177,19 +178,19 @@ export function ArenaChart({ points, elapsed, duration }: { points: ArenaPoint[]
         </svg>
         {!points.length && (
           <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 px-12 text-center text-dim">
-            Launch a run to put both pools under the same attack.
+            <span className="box-decoration-clone bg-panel px-2 py-1">Launch a run to put both pools under the same attack.</span>
           </p>
         )}
         {shown && (
           <div
             role="status"
-            className="pointer-events-none absolute top-0 z-10 w-52 rounded-xs border border-line-strong bg-raised px-3 py-2 text-xs shadow-[0_8px_24px_-8px_rgb(0_0_0/0.7)]"
+            className="pointer-events-none absolute top-0 z-10 w-52 rounded-xl border-[1.5px] border-ink bg-panel px-3 py-2 text-xs"
             style={{ left: Math.max(0, Math.min(width - 208, x(shown.t) + (x(shown.t) > width / 2 ? -220 : 12))) }}
           >
             <p className="num text-faint">{shown.t.toFixed(1)} s</p>
             {SERIES.map((s) => (
               <p key={s.key} className="mt-1 flex items-center gap-2">
-                <span aria-hidden="true" className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: s.color }} />
+                <span aria-hidden="true" className="w-3 shrink-0 rounded-full" style={{ background: s.color, height: s.width }} />
                 <span className="num font-semibold text-ink">{signedDollars(shown[s.key])}</span>
                 <span className="truncate text-dim">{s.short} LPs</span>
               </p>

@@ -142,9 +142,9 @@ function ChannelOption({
 }) {
   return (
     <label
-      className={`flex gap-3 border border-line-strong bg-canvas px-3 py-2.5 transition-colors duration-150 first:rounded-t-xs last:rounded-b-xs last:-mt-px has-checked:relative has-checked:border-ink/60 has-checked:bg-raised has-focus-visible:outline-2 has-focus-visible:outline-citron ${
-        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-raised"
-      }`}
+      className={`mt-2 flex gap-3 rounded-xl border-[1.5px] border-ink bg-panel px-3.5 py-3 transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink ${
+        lane === "verified" ? "has-checked:bg-mint-soft" : "has-checked:bg-amber-soft"
+      } ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-canvas"}`}
     >
       <input
         type="radio"
@@ -152,14 +152,14 @@ function ChannelOption({
         checked={checked}
         disabled={disabled}
         onChange={onSelect}
-        className="mt-0.5 size-4 accent-citron"
+        className="mt-1 size-4 accent-ink"
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-3">
           <ChannelTag lane={lane} />
           <span className="num font-semibold text-ink">{rate}</span>
         </span>
-        <span className="mt-0.5 block text-xs text-dim">{detail}</span>
+        <span className="mt-1.5 block text-xs text-dim">{detail}</span>
       </span>
     </label>
   );
@@ -184,7 +184,7 @@ function ReceiptNote({ receipt, onDismiss }: { receipt: Receipt; onDismiss: () =
         {receipt.saved > 0 && (
           <>
             {" "}
-            You saved <span className="num text-verified">{usdc(receipt.saved)}</span> USDC against the Public Channel.
+            You saved <span className="num font-semibold text-verified">{usdc(receipt.saved)}</span> USDC against the Public Channel.
           </>
         )}
       </p>
@@ -255,7 +255,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
     };
     return (
       <section aria-label="Order" className="panel space-y-3 p-4">
-        <h2 className="font-semibold">
+        <h2 className="text-base font-bold">
           {winner ? `Resolved: ${winner.toUpperCase()}` : "Trading has closed"}
         </h2>
         <p className="text-dim">
@@ -273,9 +273,9 @@ export function OrderTicket({ market }: { market: MarketView }) {
               {phase ? PHASE_LABEL[phase] : `Claim ${usdc(holding)} USDC`}
             </button>
           ) : balances === null ? (
-            <p className="text-faint">Checking this wallet&rsquo;s balance…</p>
+            <p className="text-dim">Checking this wallet&rsquo;s balance…</p>
           ) : (
-            <p className="text-faint">This wallet holds no {winner.toUpperCase()} tokens to redeem.</p>
+            <p className="text-dim">This wallet holds no {winner.toUpperCase()} tokens to redeem.</p>
           ))}
         {claimed && (
           <Notice tone="verified" role="status" title={`Claimed ${usdc(claimed.amount)} USDC`}>
@@ -526,7 +526,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
               <button
                 key={n}
                 type="button"
-                className="btn btn-quiet num min-h-8 flex-1 px-2 text-xs"
+                className="btn btn-quiet num min-h-9 flex-1 px-2 text-xs"
                 onClick={() => {
                   setInput(String(n));
                   reset();
@@ -537,7 +537,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
             ))}
             <button
               type="button"
-              className="btn btn-quiet min-h-8 flex-1 px-2 text-xs"
+              className="btn btn-quiet min-h-9 flex-1 px-2 text-xs"
               disabled={!have}
               onClick={() => {
                 if (have) setInput(toInput(have));
@@ -562,7 +562,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
           )
         ) : (
           <fieldset>
-            <legend className="mb-1.5 text-xs text-dim">Channel</legend>
+            <legend className="text-xs text-dim">Channel</legend>
             <ChannelOption
               lane="verified"
               checked={lane === "verified"}
@@ -627,7 +627,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
       </div>
 
       {!needsWallet && (
-        <dl className="grid grid-cols-3 border-t border-line text-xs">
+        <dl className="grid grid-cols-3 border-t-[1.5px] border-ink text-xs">
           {(
             [
               ["USDC", balances ? usdc(balances.usdc) : null],
@@ -636,7 +636,7 @@ export function OrderTicket({ market }: { market: MarketView }) {
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="border-l border-line px-4 py-2.5 first:border-l-0">
-              <dt className="text-faint">{label}</dt>
+              <dt className="font-semibold text-dim">{label}</dt>
               <dd className="num mt-0.5 text-ink">{value ?? "…"}</dd>
             </div>
           ))}

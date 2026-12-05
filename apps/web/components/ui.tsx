@@ -75,11 +75,10 @@ const TONES = {
   neutral: "bg-raised",
   verified: "bg-mint-soft",
   public: "bg-amber-soft",
-  danger: "bg-coral-soft",
-  iris: "bg-raised",
+  danger: "bg-blush-soft",
 } as const;
 
-/** An inline message: a flat tinted field with a plum outline. The title carries the tone. */
+/** An inline message: a flat tinted field with an ink outline. The title carries the tone. */
 export function Notice({
   tone = "neutral",
   title,
@@ -106,7 +105,7 @@ export interface SegmentOption<T extends string> {
   label: React.ReactNode;
 }
 
-/** A radio group drawn as one pill with a plum thumb. Arrow keys move the selection. */
+/** A radio group drawn as one pill with an ink thumb. Arrow keys move the selection. */
 export function Segmented<T extends string>({
   name,
   legend,
@@ -129,7 +128,7 @@ export function Segmented<T extends string>({
         {options.map((o) => (
           <label
             key={o.value}
-            className="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-full px-3 font-semibold text-dim transition-colors duration-150 hover:bg-raised hover:text-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
+            className="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-full px-3 font-semibold text-dim transition-colors duration-150 hover:bg-raised hover:text-ink has-checked:bg-ink has-checked:text-porcelain has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
           >
             <input
               type="radio"

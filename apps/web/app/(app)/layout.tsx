@@ -8,7 +8,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-dvh flex-col text-sm">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:border-[1.5px] focus:border-ink focus:bg-citron focus:px-4 focus:py-2 focus:font-semibold focus:text-plum"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:border-[1.5px] focus:border-ink focus:bg-panel focus:px-4 focus:py-2 focus:font-semibold focus:text-ink"
         >
           Skip to content
         </a>

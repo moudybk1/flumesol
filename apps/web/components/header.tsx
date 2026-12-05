@@ -32,7 +32,7 @@ function Tabs({ className }: { className: string }) {
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex min-h-9 items-center justify-center whitespace-nowrap rounded-full px-4 font-semibold transition-colors duration-150 ${
-              active ? "bg-ink text-white" : "text-ink hover:bg-raised"
+              active ? "bg-ink text-porcelain" : "text-ink hover:bg-raised"
             }`}
           >
             {label}
@@ -57,7 +57,7 @@ function ClusterSwitch() {
             title={cfg.ready ? `${cfg.label}: live` : `${cfg.label}: not configured, runs the simulation`}
             onClick={() => setCluster(c)}
             className={`min-h-8 rounded-full px-3 text-xs font-semibold transition-colors duration-150 ${
-              cluster === c ? "bg-ink text-white" : "text-dim hover:bg-raised hover:text-ink"
+              cluster === c ? "bg-ink text-porcelain" : "text-dim hover:bg-raised hover:text-ink"
             }`}
           >
             {cfg.label}
@@ -72,17 +72,17 @@ function ClusterSwitch() {
 function ChannelStatus() {
   const { pass, mode, publicKey } = useFlume();
   if (mode === "live" && !publicKey) return null;
-  if (pass === undefined) return <Skel className="h-8 w-8 sm:w-40" />;
+  if (pass === undefined) return <Skel className="hidden h-8 w-40 sm:inline-block" />;
   const verified = Boolean(pass);
   const label = verified ? "Verified Channel" : "Public Channel";
-  // Phones keep the colour and the icon; the words come back from sm up.
+  // Phones have no room for it in the bar; the trade ticket names the channel there.
   return (
     <p
       title={label}
-      className={`chip min-h-9 border-[1.5px] border-ink px-2.5 text-xs sm:px-3 ${verified ? "bg-mint" : "bg-amber"}`}
+      className={`chip hidden min-h-9 border-[1.5px] border-ink px-3 text-xs sm:inline-flex ${verified ? "bg-mint" : "bg-amber"}`}
     >
       <Icon name={verified ? "verified" : "public"} />
-      <span className="sr-only sm:not-sr-only">{label}</span>
+      {label}
       <span className="num hidden xl:inline">{verified ? "· 0.00% entry fee" : "· 2.00–3.00% fee"}</span>
     </p>
   );
@@ -112,7 +112,7 @@ function useDismiss(open: boolean, close: () => void) {
 }
 
 const menuPanel =
-  "absolute right-0 top-full z-30 mt-2 w-72 rounded-2xl border-[1.5px] border-ink bg-panel p-1.5 text-sm shadow-[0_16px_32px_-16px_rgb(35_24_64/0.45)]";
+  "absolute right-0 top-full z-30 mt-2 w-72 rounded-2xl border-[1.5px] border-ink bg-panel p-1.5 text-sm";
 const menuItem =
   "flex min-h-10 w-full items-center gap-2.5 rounded-xs px-2.5 text-left text-ink transition-colors duration-150 hover:bg-raised";
 
@@ -126,7 +126,7 @@ function WalletButton() {
   if (mode === "sim") {
     return (
       <p className="flex min-h-9 items-center gap-2 whitespace-nowrap rounded-full border-[1.5px] border-ink bg-panel px-3 text-xs text-dim">
-        <span className="hidden sm:inline">Test wallet</span>
+        <span className="hidden sm:inline lg:hidden xl:inline">Test wallet</span>
         <span className="num font-medium text-ink">{sim ? usdc(sim.usdc) : <Skel className="w-14" />}</span>
         USDC
       </p>
@@ -146,7 +146,7 @@ function WalletButton() {
         aria-expanded={walletMenu}
         aria-haspopup="dialog"
         onClick={() => setWalletMenu(!walletMenu)}
-        className={`btn min-h-9 px-4 text-xs ${address ? "btn-quiet bg-panel" : "btn-primary"}`}
+        className={`btn min-h-9 whitespace-nowrap px-4 text-xs ${address ? "btn-quiet bg-panel" : "btn-primary"}`}
       >
         {address ? (
           <>
@@ -236,9 +236,9 @@ export function Header() {
   const { mode, rpcMs } = useFlume();
   return (
     <header className="border-b border-line">
-      <div className="mx-auto grid h-16 max-w-[1440px] grid-cols-[auto_1fr] items-center gap-3 px-4 lg:grid-cols-[1fr_auto_1fr] lg:gap-6 lg:px-6">
-        <Link href="/" aria-label="Flume home" className="justify-self-start rounded-full bg-plum px-3.5 py-2 sm:px-4">
-          <Image src="/brand/mark.svg" alt="" width={102} height={66} unoptimized priority className="h-5 w-auto sm:hidden" />
+      <div className="mx-auto grid h-16 max-w-[1440px] grid-cols-[auto_1fr] items-center gap-3 px-4 lg:grid-cols-[auto_1fr_auto] lg:gap-6 lg:px-6">
+        <Link href="/" aria-label="Flume home" className="shrink-0 justify-self-start">
+          <Image src="/brand/mark.svg" alt="" width={102} height={66} unoptimized priority className="h-7 w-auto sm:hidden" />
           <Image
             src="/brand/horizontal.svg"
             alt="Flume"
@@ -246,10 +246,10 @@ export function Header() {
             height={66}
             unoptimized
             priority
-            className="hidden h-5 w-auto sm:block"
+            className="hidden h-7 w-auto sm:block"
           />
         </Link>
-        <Tabs className="hidden gap-1 lg:flex" />
+        <Tabs className="hidden justify-center gap-1 lg:flex" />
         <div className="flex items-center justify-end gap-2">
           {mode === "live" && rpcMs !== null && (
             <p className="hidden text-xs text-dim xl:block" title="Round trip of the last RPC request">
@@ -274,7 +274,7 @@ export function SimStrip() {
     <div className="border-b border-line bg-raised">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 text-xs text-dim lg:px-6">
         <p className="min-w-0 flex-1 basis-80">
-          <strong className="chip mr-1.5 bg-iris text-xs">Simulation</strong> {cfg.label} has no RPC endpoint or Flume
+          <strong className="chip mr-1.5 bg-blush text-xs">Simulation</strong> {cfg.label} has no RPC endpoint or Flume
           program set, so orders run against a local model of the router with a test wallet. Nothing is sent to a
           chain.
         </p>

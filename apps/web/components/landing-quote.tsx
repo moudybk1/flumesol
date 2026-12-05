@@ -48,16 +48,16 @@ export function LandingQuote() {
   const toShield = splitCreatorFee(creatorShare(p.predictFee)).shield + splitSurcharge(p.surchargeAmount).shield;
 
   return (
-    <div className="rounded-xs border border-line-strong bg-canvas text-sm">
-      <div className="grid gap-4 border-b border-line p-4 sm:grid-cols-2 lg:p-5">
+    <div className="panel @container text-sm">
+      <div className="grid gap-4 border-b border-line p-4 @2xl:grid-cols-2 lg:p-5">
         <div>
-          <p className="mb-1.5 text-xs text-dim">Buy YES with</p>
+          <p className="mb-1.5 text-xs text-dim">Buy YES with, USDC</p>
           <Segmented
             name="landing-amount"
             legend="Order size in USDC"
             value={amount}
             onChange={setAmount}
-            options={AMOUNTS.map((a) => ({ value: a, label: <span className="num">{a} USDC</span> }))}
+            options={AMOUNTS.map((a) => ({ value: a, label: <span className="num">{a}</span> }))}
           />
         </div>
         <div>
@@ -72,7 +72,7 @@ export function LandingQuote() {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-2">
+      <div className="grid @2xl:grid-cols-2">
         <section aria-label="Verified Channel quote" className="p-4 lg:p-5">
           <ChannelTag lane="verified" />
           <dl className="mt-2">
@@ -92,7 +92,7 @@ export function LandingQuote() {
             </Row>
           </dl>
         </section>
-        <section aria-label="Public Channel quote" className="border-t border-line p-4 md:border-l md:border-t-0 lg:p-5">
+        <section aria-label="Public Channel quote" className="border-t border-line p-4 @2xl:border-l @2xl:border-t-0 lg:p-5">
           <ChannelTag lane="public" />
           <dl className="mt-2">
             <Row label="You pay">{usdc(amountIn)} USDC</Row>

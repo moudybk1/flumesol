@@ -47,12 +47,12 @@ function ClaimRow({
     }
   };
   return (
-    <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 border-t border-line py-3 first:border-t-0 sm:grid-cols-[1.5rem_minmax(0,1fr)_auto] sm:items-center">
-      <span className="num text-faint" aria-hidden="true">
+    <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3.5 border-t border-line py-3.5 first:border-t-0 sm:grid-cols-[1.5rem_minmax(0,1fr)_auto] sm:items-center">
+      <span className="num grid size-6 place-items-center rounded-md border-[1.5px] border-ink bg-amber text-xs font-bold" aria-hidden="true">
         {n}
       </span>
       <div>
-        <p className="font-medium text-ink">{title}</p>
+        <p className="font-bold text-ink">{title}</p>
         <p className="mt-0.5 text-xs text-dim">{detail}</p>
       </div>
       <div className="col-start-2 mt-2 sm:col-start-3 sm:mt-0 sm:text-right">
@@ -133,9 +133,9 @@ function Position({ market, now }: { market: MarketView; now: number }) {
   return (
     <div className="grid min-w-0 gap-4 lg:col-span-2 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5">
       <div className="min-w-0 space-y-4">
-        <section className="panel p-4 lg:p-5">
-          <h1 className="text-xl font-semibold leading-tight tracking-[-0.01em]">{market.name}</h1>
-          <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-dim">
+        <section className="panel p-5 lg:p-6">
+          <h1 className="text-2xl font-bold leading-[1.1] tracking-[-0.025em] lg:text-[2rem]">{market.name}</h1>
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dim">
             {s ? (
               <>
                 <span>
@@ -152,7 +152,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
             ) : (
               <Skel className="w-32" />
             )}
-            {market.simulated && <span className="text-iris">Simulated market</span>}
+            {market.simulated && <span className="chip bg-blush text-xs">Simulated market</span>}
           </p>
           <dl className="mt-4">
             <Row
@@ -174,7 +174,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
         </section>
 
         <section aria-labelledby="position-title" className="panel p-4 lg:p-5">
-          <h2 id="position-title" className="font-semibold">
+          <h2 id="position-title" className="text-base font-bold">
             Your position
           </h2>
           {needsWallet ? (
@@ -212,7 +212,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
 
         {s?.resolved && !needsWallet && (
           <section aria-labelledby="claim-title" className="panel p-4 lg:p-5">
-            <h2 id="claim-title" className="font-semibold">
+            <h2 id="claim-title" className="text-base font-bold">
               Claim, in this order
             </h2>
             <ol className="mt-2">
@@ -256,7 +256,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
 
       <div className="space-y-4">
         <section aria-labelledby="deposit-title" className="panel p-4">
-          <h2 id="deposit-title" className="font-semibold">
+          <h2 id="deposit-title" className="text-base font-bold">
             Add liquidity
           </h2>
           {closed ? (
@@ -328,7 +328,7 @@ function Position({ market, now }: { market: MarketView; now: number }) {
                         : "Deposit liquidity"}
                 </button>
               )}
-              <p className="text-xs text-faint">
+              <p className="text-xs text-dim">
                 Deposits go straight to PREDICT. LPs in a prediction market lose to arbitrage as the outcome becomes
                 known; the LP Shield returns part of that from bot fees. It does not remove the loss.
               </p>
@@ -337,8 +337,8 @@ function Position({ market, now }: { market: MarketView; now: number }) {
         </section>
 
         {mode === "sim" && s && !s.resolved && (
-          <section aria-labelledby="sim-title" className="rounded-xs border border-iris/40 bg-iris/8 p-4">
-            <h2 id="sim-title" className="font-semibold">
+          <section aria-labelledby="sim-title" className="rounded-[0.875rem] border-[1.5px] border-ink bg-raised p-4">
+            <h2 id="sim-title" className="text-base font-bold">
               Simulation controls
             </h2>
             <p className="mt-1 text-dim">
@@ -346,10 +346,10 @@ function Position({ market, now }: { market: MarketView; now: number }) {
               end time.
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" className="btn btn-quiet" onClick={() => simResolve(market.pda, "yes")}>
+              <button type="button" className="btn btn-quiet bg-panel" onClick={() => simResolve(market.pda, "yes")}>
                 Resolve YES
               </button>
-              <button type="button" className="btn btn-quiet" onClick={() => simResolve(market.pda, "no")}>
+              <button type="button" className="btn btn-quiet bg-panel" onClick={() => simResolve(market.pda, "no")}>
                 Resolve NO
               </button>
             </div>
