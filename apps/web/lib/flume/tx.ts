@@ -91,6 +91,10 @@ export class TxError extends Error {
   readonly title: string;
   readonly code?: number;
   readonly errorName?: string;
+  /** Set when the transaction was sent: rejected on chain, or not confirmed in time. */
+  signature?: string;
+  /** The cluster `signature` was sent to, for its explorer link. */
+  cluster?: string;
   constructor(title: string, detail: string, code?: number, errorName?: string) {
     super(detail);
     this.title = title;
@@ -113,14 +117,18 @@ export function explainLogs(
   programs: { flume?: string | null; predict: string },
 ): TxError | null {
   if (!logs) return null;
-  for (let i = logs.length - 1; i >= 0; i--) {
-    const m = logs[i].match(/Program (\w+) failed: custom program error: 0x([0-9a-fA-F]+)/);
+  // The first failure is where the error started: a PREDICT failure inside a
+  // router call is followed by the router's own failure line with the same code.
+  let unknown: TxError | null = null;
+  for (const line of logs) {
+    const m = line.match(/Program (\w+) failed: custom program error: 0x([0-9a-fA-F]+)/);
     if (!m) continue;
     const code = parseInt(m[2], 16);
     const table = m[1] === programs.flume ? FLUME_ERRORS : m[1] === programs.predict ? PREDICT_ERRORS : {};
     const info = table[code] ?? ANCHOR_ERRORS[code];
     if (info) return new TxError(info.name, info.message, code, info.name);
-    return new TxError("Transaction rejected", `Program ${m[1]} returned error ${code}.`, code);
+    unknown = new TxError("Transaction rejected", `Program ${m[1]} returned error ${code}.`, code);
+    break;
   }
   if (logs.some((l) => /exceeded CUs meter|Computational budget exceeded/i.test(l))) {
     return new TxError("Out of compute", "The transaction ran out of compute units before PREDICT finished pricing.");
@@ -128,7 +136,7 @@ export function explainLogs(
   if (logs.some((l) => /insufficient funds/i.test(l))) {
     return new TxError("Insufficient balance", "The wallet does not hold enough USDC or tokens for this order.");
   }
-  return null;
+  return unknown;
 }
 
 /** Dry-run before asking for a signature, so a doomed order never opens the wallet. */

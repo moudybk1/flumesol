@@ -25,11 +25,11 @@ function keypairFromEnv(name: string): Keypair | null {
  * The key whose signature `register_flume_pass` checks. A market has exactly
  * one verifier, so on devnet the sandbox key signs World ID attestations too:
  * create devnet markets with that key's public half as `verifier_pubkey`.
+ * Devnet never falls back to the mainnet key: an attestation names no cluster,
+ * so a devnet one signed with it would be valid on mainnet.
  */
 export const verifierFor = (cluster: Cluster) =>
-  cluster === "devnet"
-    ? (keypairFromEnv("DEVNET_SANDBOX_VERIFIER_SECRET_KEY") ?? keypairFromEnv("VERIFIER_ED25519_SECRET_KEY"))
-    : keypairFromEnv("VERIFIER_ED25519_SECRET_KEY");
+  cluster === "devnet" ? sandboxVerifier() : keypairFromEnv("VERIFIER_ED25519_SECRET_KEY");
 
 /**
  * The key the devnet sandbox signs with. The sandbox attests for anyone who

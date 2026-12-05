@@ -1,0 +1,19 @@
+[Unit]
+Description=Flume web app (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=flume
+WorkingDirectory=/opt/flume/apps/web
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# Reads apps/web/.env.local. Listens on localhost only; Caddy is the public side.
+ExecStart=/opt/flume/apps/web/node_modules/.bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

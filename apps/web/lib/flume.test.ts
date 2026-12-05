@@ -10,7 +10,8 @@ import { Keypair } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { FLUME_PASS_SIZE, PASS_WALLET_OFFSET, decodeFlumePass } from "./flume/accounts.ts";
 import { DISCRIMINATORS, registrationMessage } from "./flume/program.ts";
-import { TxError } from "./flume/tx.ts";
+import { TxError, explainLogs } from "./flume/tx.ts";
+import { parseUsdc } from "./format.ts";
 import { attest, sandboxVerifier, verifierFor } from "./server/keys.ts";
 import { simClaimShield, simDeposit, simIssuePass, simReset, simResolve, simStore, simSwap } from "./sim/store.ts";
 import { capitalPhi, expectedDailyLvr, lEffAt, poolState, poolValue, quoteSwap, reservesAtPrice, swapOnCurve } from "./pmamm.ts";
@@ -167,7 +168,8 @@ test("rate limits: cooldown 6003, size cap 6005, hourly cap 6006, daily boost ca
   swapVerified(m, pass, "usdcToYes", 250 * USDC, 130, 4);
   swapVerified(m, pass, "usdcToYes", 250 * USDC, 160, 5);
   swapVerified(m, pass, "usdcToYes", 250 * USDC, 190, 6);
-  assert.throws(() => swapVerified(m, pass, "usdcToYes", USDC, 220, 7), (e: RouterError) => e.code === 6006);
+  // About 980 USDC still counts after 90 s of draining: 25 more is over the 1,000 cap.
+  assert.throws(() => swapVerified(m, pass, "usdcToYes", 25 * USDC, 220, 7), (e: RouterError) => e.code === 6006);
   assert.equal(pass.dayBonusClaimed, 5 * USDC, "boost stops at $5 per human per 24h");
   // A rejected order leaves the pass untouched.
   assert.equal(pass.totalTrades, 4);
@@ -300,4 +302,37 @@ test("simulation: rebates reach the wallet, rejections are named, the LP Shield 
   assert.ok(paid > 0 && Math.abs(paid - m.router!.config.lpShieldPool * share) <= 1, `paid ${paid}`);
   assert.equal(simStore.getSnapshot()!.usdc, 402 * USDC + paid);
   assert.throws(() => simClaimShield("sim-btc"), /already claimed/);
+});
+
+test("a PREDICT failure inside a router call is explained as PREDICT's error, not the router's same-numbered one", () => {
+  const programs = { flume: "Flume111", predict: "Predict111" };
+  const logs = [
+    "Program Flume111 invoke [1]",
+    "Program Predict111 invoke [2]",
+    "Program log: AnchorError occurred. Error Code: SlippageExceeded. Error Number: 6007.",
+    "Program Predict111 failed: custom program error: 0x1777",
+    "Program Flume111 failed: custom program error: 0x1777",
+  ];
+  const err = explainLogs(logs, programs);
+  assert.equal(err?.errorName, "SlippageExceeded");
+  // A router error on its own is still the router's.
+  assert.equal(explainLogs(["Program Flume111 failed: custom program error: 0x1773"], programs)?.errorName, "NullifierCooldownActive");
+  // An unknown code does not hide a compute-budget failure.
+  assert.equal(
+    explainLogs(["Program X failed: custom program error: 0x63", "Program Y consumed 1400000: exceeded CUs meter at BPF"], programs)?.title,
+    "Out of compute",
+  );
+});
+
+test("amounts accept a decimal comma and thousands separators", () => {
+  assert.equal(parseUsdc("12,5"), 12_500_000);
+  assert.equal(parseUsdc("12,50"), 12_500_000);
+  assert.equal(parseUsdc("12.5"), 12_500_000);
+  assert.equal(parseUsdc("1,250.75"), 1_250_750_000);
+  assert.equal(parseUsdc("1,000,000"), 1_000_000_000_000);
+  assert.equal(parseUsdc("1,000"), 1_000_000_000, "three digits after a lone comma group thousands");
+  assert.equal(parseUsdc("0,1234"), 123_400);
+  assert.equal(parseUsdc("12,5,0"), 1_250_000_000);
+  assert.equal(parseUsdc("abc"), null);
+  assert.equal(parseUsdc(","), null);
 });

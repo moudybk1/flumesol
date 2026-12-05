@@ -15,7 +15,7 @@ export function PriceBar({ price }: { price: number }) {
     <div
       role="img"
       aria-label={`YES ${prob(price)}, NO ${prob(1 - price)}`}
-      className="flex h-2 overflow-hidden rounded-xs bg-line-strong"
+      className="flex h-3.5 overflow-hidden rounded-full border-[1.5px] border-ink bg-panel"
     >
       <div className="bg-ink transition-[width] duration-200 ease-out" style={{ width: `${price * 100}%` }} />
     </div>
@@ -37,31 +37,31 @@ export function MarketList({
   return (
     <nav
       aria-label="Markets"
-      className="min-w-0 lg:col-span-2 xl:col-span-1 xl:rounded-xs xl:border xl:border-line xl:bg-panel"
+      className="min-w-0 lg:col-span-2 xl:col-span-1"
     >
-      <h2 className="mb-2 text-xs text-dim xl:mb-0 xl:border-b xl:border-line xl:px-3 xl:py-2.5">Markets</h2>
-      <ul className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0 xl:block xl:overflow-visible xl:pb-0">
+      <h2 className="mb-2.5 text-base font-bold">Markets</h2>
+      <ul className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0 xl:flex-col xl:overflow-visible xl:pb-0">
         {markets.map((m) => {
           const s = now ? poolState(m.pool, now) : null;
           const active = m.pda === selected;
           return (
-            <li key={m.pda} className="w-64 shrink-0 snap-start xl:w-auto xl:border-b xl:border-line xl:last:border-b-0">
+            <li key={m.pda} className="w-64 shrink-0 snap-start xl:w-auto">
               <button
                 type="button"
                 aria-current={active ? "true" : undefined}
                 onClick={() => onSelect(m.pda)}
-                className={`flex h-full w-full flex-col rounded-xs border px-3 py-3 text-left transition-colors duration-150 xl:rounded-none xl:border-0 ${
-                  active ? "border-ink/50 bg-raised" : "border-line bg-panel hover:border-line-strong xl:hover:bg-raised/60"
+                className={`flex h-full w-full flex-col rounded-xl border-[1.5px] border-ink px-3.5 py-3 text-left transition-colors duration-150 ${
+                  active ? "bg-blush-soft" : "bg-panel hover:bg-raised"
                 }`}
               >
                 <span
-                  className={`line-clamp-2 leading-snug xl:line-clamp-none ${active ? "font-semibold text-ink" : "text-dim"}`}
+                  className={`line-clamp-2 leading-snug xl:line-clamp-none ${active ? "font-bold" : "font-medium"}`}
                 >
                   {m.name}
                 </span>
                 <span className="mt-auto flex items-baseline justify-between gap-3 pt-1.5 text-xs">
                   <span className="num text-ink">{s ? `YES ${cents(s.price)}` : <Skel className="w-16" />}</span>
-                  <span className="num text-faint">
+                  <span className="num text-dim">
                     {s ? (s.resolved ? `Resolved ${s.winner?.toUpperCase() ?? ""}` : timeLeft(s.secondsLeft)) : ""}
                   </span>
                 </span>
@@ -80,17 +80,17 @@ function ChannelFlow({ market }: { market: MarketView }) {
   const humanShare = total > 0 ? t.humanVolume / total : 0;
   return (
     <section aria-labelledby="flow-title" className="panel p-4">
-      <h2 id="flow-title" className="font-semibold">
+      <h2 id="flow-title" className="text-base font-bold">
         Flow by channel
       </h2>
       {total > 0 && (
         <div
           role="img"
           aria-label={`Verified Channel ${prob(humanShare)} of routed volume, Public Channel ${prob(1 - humanShare)}`}
-          className="mt-3 flex h-2 gap-px overflow-hidden rounded-xs"
+          className="mt-3 flex h-3.5 overflow-hidden rounded-full border-[1.5px] border-ink"
         >
-          <div className="bg-verified" style={{ width: `${humanShare * 100}%` }} />
-          <div className="flex-1 bg-public" />
+          <div className="border-r-[1.5px] border-ink bg-mint" style={{ width: `${humanShare * 100}%` }} />
+          <div className="flex-1 bg-amber" />
         </div>
       )}
       <table className="mt-3 w-full">
@@ -133,11 +133,10 @@ function ChannelFlow({ market }: { market: MarketView }) {
 }
 
 function Fills({ receipts }: { receipts: Receipt[] }) {
-  const { cluster } = useFlume();
   if (!receipts.length) return null;
   return (
     <section aria-labelledby="fills-title" className="panel p-4">
-      <h2 id="fills-title" className="font-semibold">
+      <h2 id="fills-title" className="text-base font-bold">
         Your fills this session
       </h2>
       <ul className="mt-2">
@@ -156,7 +155,7 @@ function Fills({ receipts }: { receipts: Receipt[] }) {
                 <ChannelTag lane={r.lane} />
               </span>
               <span className="text-right text-xs text-faint">
-                {r.signature ? <TxLink signature={r.signature} cluster={cluster} /> : "simulated"}
+                {r.signature ? <TxLink signature={r.signature} cluster={r.cluster} /> : "simulated"}
               </span>
             </li>
           );
@@ -170,11 +169,11 @@ function MarketHero({ market, now }: { market: MarketView; now: number }) {
   const { cluster } = useFlume();
   const s = now ? poolState(market.pool, now) : null;
   return (
-    <section aria-labelledby="market-title" className="panel p-4 lg:p-5">
-      <h1 id="market-title" className="text-xl font-semibold leading-tight tracking-[-0.01em] lg:text-2xl">
+    <section aria-labelledby="market-title" className="panel p-5 lg:p-6">
+      <h1 id="market-title" className="text-2xl font-bold leading-[1.1] tracking-[-0.025em] lg:text-[2rem]">
         {market.name}
       </h1>
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dim">
+      <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dim">
         {s ? (
           <span>
             {s.resolved
@@ -187,26 +186,26 @@ function MarketHero({ market, now }: { market: MarketView; now: number }) {
           <Skel className="w-24" />
         )}
         {market.simulated ? (
-          <span className="text-iris">Simulated market</span>
+          <span className="chip bg-blush text-xs">Simulated market</span>
         ) : (
           <AccountLink address={market.pda} cluster={cluster} label="Market account" />
         )}
       </p>
-      <div className="mt-5 grid grid-cols-2 gap-4">
+      <div className="mt-6 grid grid-cols-2 gap-4">
         <p>
-          <span className="block text-xs text-dim">YES</span>
-          <span className="num text-3xl font-medium tracking-[-0.02em] lg:text-4xl">
+          <span className="block text-xs font-bold">YES</span>
+          <span className="num text-4xl font-semibold tracking-[-0.04em] lg:text-5xl">
             {s ? cents(s.price) : <Skel className="w-24" />}
           </span>
         </p>
         <p className="text-right">
-          <span className="block text-xs text-dim">NO</span>
-          <span className="num text-3xl font-medium tracking-[-0.02em] text-dim lg:text-4xl">
+          <span className="block text-xs font-bold">NO</span>
+          <span className="num text-4xl font-semibold tracking-[-0.04em] text-faint lg:text-5xl">
             {s ? cents(1 - s.price) : <Skel className="w-24" />}
           </span>
         </p>
       </div>
-      <div className="mt-3">{s ? <PriceBar price={s.price} /> : <Skel className="h-2 w-full" />}</div>
+      <div className="mt-3">{s ? <PriceBar price={s.price} /> : <Skel className="h-3.5 w-full" />}</div>
     </section>
   );
 }
@@ -221,7 +220,7 @@ function MarketDetails({ market, now }: { market: MarketView; now: number }) {
     <div className="@container min-w-0 space-y-4 lg:space-y-5">
       <div className="grid gap-4 @2xl:grid-cols-2 lg:gap-5">
         <section aria-labelledby="pool-title" className="panel p-4">
-          <h2 id="pool-title" className="font-semibold">
+          <h2 id="pool-title" className="text-base font-bold">
             Pool
           </h2>
           <dl className="mt-2">
@@ -235,7 +234,7 @@ function MarketDetails({ market, now }: { market: MarketView; now: number }) {
         </section>
         {r && (
           <section aria-labelledby="ledger-title" className="panel p-4">
-            <h2 id="ledger-title" className="font-semibold">
+            <h2 id="ledger-title" className="text-base font-bold">
               Router ledger
             </h2>
             <dl className="mt-2">

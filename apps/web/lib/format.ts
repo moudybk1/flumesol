@@ -64,7 +64,11 @@ export const shortKey = (key: string, n = 4) =>
 
 /** Parse a user-typed USDC amount to micro units, or null if it is not a number. */
 export function parseUsdc(input: string): number | null {
-  const t = input.replace(/,/g, "").trim();
+  const raw = input.trim();
+  // A lone comma with no dot and not followed by exactly three digits is a decimal comma
+  // ("12,5" from a European keypad); otherwise commas group thousands ("1,000").
+  const decimalComma = !raw.includes(".") && /^\d*,\d{0,2}$|^\d*,\d{4,}$/.test(raw);
+  const t = decimalComma ? raw.replace(",", ".") : raw.replace(/,/g, "");
   if (!/^\d*\.?\d{0,6}$/.test(t) || t === "" || t === ".") return null;
   return Math.round(Number(t) * USDC);
 }

@@ -7,6 +7,17 @@
 pub const BPS: u64 = 10_000;
 pub const MAX_SURCHARGE_BPS: u64 = 100;
 
+/// Volume still counted against a pass's hourly cap. It drains linearly over an
+/// hour from the last USDC-in order, so a burst can never exceed the cap the way
+/// a window that resets in one step allows. Mirrors `hourVolumeUsed` in fees.ts.
+pub fn hour_volume_used(volume: u64, window_start: i64, now: i64, hour_secs: i64) -> u64 {
+    let elapsed = now.saturating_sub(window_start).max(0);
+    if elapsed >= hour_secs {
+        return 0;
+    }
+    (volume as u128 * (hour_secs - elapsed) as u128 / hour_secs as u128) as u64
+}
+
 pub const fn is_usdc_in(direction: u8) -> bool {
     direction <= 1
 }

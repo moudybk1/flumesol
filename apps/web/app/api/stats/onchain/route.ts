@@ -40,8 +40,9 @@ export async function GET(req: Request) {
   const live = clusters.filter((c) => c.ready);
   return ok({
     ok: true,
-    onchainVerified: live.length > 0 && live.every((c) => !c.error),
-    reconciledAt: Date.now(),
+    // Every figure is read straight from chain accounts; there is no indexer to reconcile against.
+    allReadsSucceeded: live.length > 0 && live.every((c) => !c.error),
+    readAt: Date.now(),
     clusters,
   } satisfies OnchainStats);
 }

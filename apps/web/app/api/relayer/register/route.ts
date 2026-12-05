@@ -11,7 +11,7 @@ import { isCluster } from "@/lib/config";
 import { FLUME_CONFIG_SIZE, decodeFlumeConfig, flumePassPda } from "@/lib/flume/accounts";
 import { registerFlumePassIx, registrationMessage } from "@/lib/flume/program";
 import { NotConfigured, connectionFor, flumeProgramFor } from "@/lib/server/chain";
-import { clientIp, fail, limited, ok, rateLimit, readJson } from "@/lib/server/http";
+import { clientIp, fail, limited, ok, rateLimit, readJson, recall, remember } from "@/lib/server/http";
 import { hexToBytes32, parsePubkey, relayerFor, verifierFor } from "@/lib/server/keys";
 
 /** Below this the relayer stops signing and the client offers self-pay. */
@@ -19,8 +19,13 @@ const MIN_RELAYER_LAMPORTS = 0.01 * LAMPORTS_PER_SOL;
 
 const paused = (why: string) => fail(503, "RELAYER_PAUSED", why);
 
+const DAY_MS = 86_400_000;
+
 export async function POST(req: Request) {
-  const wait = rateLimit(`relayer:${clientIp(req)}`, 3, 86_400_000);
+  // Checked here, counted only once a transaction is signed: a request that
+  // fails validation or hits an RPC error does not use up one of the three.
+  const ipLimitKey = `relayer:${clientIp(req)}`;
+  const wait = rateLimit(ipLimitKey, 3, DAY_MS, false);
   if (wait) return limited(wait);
 
   const body = await readJson(req);
@@ -58,6 +63,11 @@ export async function POST(req: Request) {
   if (expiryTs <= Math.floor(Date.now() / 1000)) {
     return fail(401, "ATTESTATION_EXPIRED", "The attestation has expired. Verify again.");
   }
+  // One signed transaction per attestation: asking again returns the same one,
+  // so copies sent side by side share a signature and the relayer pays once.
+  const attestationKey = `relayer:${cluster}:${message.toString("hex")}`;
+  const previous = recall(attestationKey);
+  if (previous) return ok(previous);
 
   try {
     const conn = connectionFor(cluster);
@@ -106,14 +116,17 @@ export async function POST(req: Request) {
       }).compileToV0Message(),
     );
     tx.sign([relayer]);
-    return ok({
+    const response = {
       ok: true,
       serializedTxBase64: Buffer.from(tx.serialize()).toString("base64"),
       flumePassPda: passPda.toBase58(),
       blockhash: latest.blockhash,
       lastValidBlockHeight: latest.lastValidBlockHeight,
       estimatedUserCostSol: 0,
-    });
+    };
+    remember(attestationKey, expiryTs, response);
+    rateLimit(ipLimitKey, 3, DAY_MS);
+    return ok(response);
   } catch (e) {
     if (e instanceof NotConfigured) return fail(503, "NOT_CONFIGURED", e.message, { missing: e.missing });
     return fail(502, "RPC_ERROR", "Could not reach the Solana RPC to build the registration.");

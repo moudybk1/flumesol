@@ -38,10 +38,10 @@ function MarketsTable({ markets, cluster, now }: { markets: MarketView[]; cluste
   if (!markets.length) return <p className="mt-4 text-dim">No Flume markets on this cluster yet.</p>;
   return (
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[30rem] border-collapse text-left">
+      <table className="w-full border-collapse text-left max-sm:block sm:min-w-[30rem]">
         <caption className="sr-only">Router counters for each market</caption>
-        <thead>
-          <tr className="border-b border-line-strong text-xs text-faint">
+        <thead className="max-sm:sr-only">
+          <tr className="border-b-[1.5px] border-ink text-xs text-dim">
             <th scope="col" className="py-2 pr-3 font-medium">
               Market
             </th>
@@ -59,10 +59,10 @@ function MarketsTable({ markets, cluster, now }: { markets: MarketView[]; cluste
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-sm:block max-sm:border-t-[1.5px] max-sm:border-ink">
           {markets.map((m) => (
-            <tr key={m.pda} className="border-b border-line last:border-b-0">
-              <th scope="row" className="py-2 pr-3 font-normal text-ink">
+            <tr key={m.pda} className="border-b border-line last:border-b-0 max-sm:grid max-sm:grid-cols-4 max-sm:gap-x-3 max-sm:gap-y-2 max-sm:py-3">
+              <th scope="row" className="py-2 pr-3 font-normal text-ink max-sm:col-span-4 max-sm:p-0 max-sm:font-medium">
                 {m.name}
                 {!m.simulated && (
                   <span className="mt-0.5 flex gap-3 text-xs">
@@ -71,10 +71,10 @@ function MarketsTable({ markets, cluster, now }: { markets: MarketView[]; cluste
                   </span>
                 )}
               </th>
-              <td className="num px-3 py-2 text-right">{now ? prob(poolState(m.pool, now).price) : <Skel className="w-10" />}</td>
-              <td className="num px-3 py-2 text-right">{usdc(m.router?.telemetry.humanVolume ?? 0)}</td>
-              <td className="num px-3 py-2 text-right">{usdc(m.router?.telemetry.publicVolume ?? 0)}</td>
-              <td className="num py-2 pl-3 text-right">{usdc(m.router?.config.lpShieldPool ?? 0)}</td>
+              <td data-label="YES" className="num px-3 py-2 text-right max-sm:px-0 max-sm:py-0 max-sm:text-left max-sm:before:block max-sm:before:font-sans max-sm:before:text-xs max-sm:before:text-dim max-sm:before:content-[attr(data-label)]">{now ? prob(poolState(m.pool, now).price) : <Skel className="w-10" />}</td>
+              <td data-label="Verified" className="num px-3 py-2 text-right max-sm:px-0 max-sm:py-0 max-sm:text-left max-sm:before:block max-sm:before:font-sans max-sm:before:text-xs max-sm:before:text-dim max-sm:before:content-[attr(data-label)]">{usdc(m.router?.telemetry.humanVolume ?? 0)}</td>
+              <td data-label="Public" className="num px-3 py-2 text-right max-sm:px-0 max-sm:py-0 max-sm:text-left max-sm:before:block max-sm:before:font-sans max-sm:before:text-xs max-sm:before:text-dim max-sm:before:content-[attr(data-label)]">{usdc(m.router?.telemetry.publicVolume ?? 0)}</td>
+              <td data-label="LP Shield" className="num py-2 pl-3 text-right max-sm:px-0 max-sm:py-0 max-sm:text-left max-sm:before:block max-sm:before:font-sans max-sm:before:text-xs max-sm:before:text-dim max-sm:before:content-[attr(data-label)]">{usdc(m.router?.config.lpShieldPool ?? 0)}</td>
             </tr>
           ))}
         </tbody>
@@ -90,7 +90,7 @@ function ClusterPanel({ cluster, stats, failed, now }: { cluster: Cluster; stats
   return (
     <section aria-labelledby={id} className="panel min-w-0 p-4 lg:p-5">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id={id} className="text-base font-semibold">
+        <h2 id={id} className="text-base font-bold">
           {cfg.label}
         </h2>
         {cfg.ready && c?.slot != null && (
@@ -100,11 +100,11 @@ function ClusterPanel({ cluster, stats, failed, now }: { cluster: Cluster; stats
         )}
       </div>
       {!cfg.ready ? (
-        <Notice tone="iris" title="Not live yet" className="mt-3">
+        <Notice title="Not live yet" className="mt-3">
           Set {cfg.missing.map((name, i) => (
             <span key={name}>
               {i > 0 && " and "}
-              <code className="num break-all text-ink">{name}</code>
+              <code className="num text-ink [overflow-wrap:anywhere]">{name}</code>
             </span>
           ))}{" "}
           to read this cluster. Until then it runs the simulation.
@@ -183,7 +183,7 @@ const PUBLIC_SET: Record<string, boolean> = {
 function Setup({ server, failed }: { server: Record<string, boolean> | null; failed: boolean }) {
   return (
     <section id="setup" aria-labelledby="setup-title" className="panel scroll-mt-4 p-4 lg:p-5">
-      <h2 id="setup-title" className="text-base font-semibold">
+      <h2 id="setup-title" className="text-base font-bold">
         Setup
       </h2>
       <p className="mt-1 max-w-[70ch] text-dim">
@@ -197,10 +197,10 @@ function Setup({ server, failed }: { server: Record<string, boolean> | null; fai
         </Notice>
       )}
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[36rem] border-collapse text-left">
+        <table className="w-full border-collapse text-left max-sm:block sm:min-w-[36rem]">
           <caption className="sr-only">Environment variables and whether each is set</caption>
-          <thead>
-            <tr className="border-b border-line-strong text-xs text-faint">
+          <thead className="max-sm:sr-only">
+            <tr className="border-b-[1.5px] border-ink text-xs text-dim">
               <th scope="col" className="py-2 pr-4 font-medium">
                 Variable
               </th>
@@ -213,24 +213,24 @@ function Setup({ server, failed }: { server: Record<string, boolean> | null; fai
             </tr>
           </thead>
           {SETUP.map((g) => (
-            <tbody key={g.group}>
-              <tr>
-                <th scope="colgroup" colSpan={3} className="pb-1 pt-4 font-semibold text-ink">
+            <tbody key={g.group} className="max-sm:block">
+              <tr className="max-sm:block max-sm:border-b-[1.5px] max-sm:border-ink">
+                <th scope="colgroup" colSpan={3} className="pb-1 pt-4 font-semibold text-ink max-sm:block">
                   {g.group}
                 </th>
               </tr>
               {g.rows.map((r) => {
                 const set = PUBLIC_SET[r.name] ?? server?.[r.name] ?? null;
                 return (
-                  <tr key={r.name} className="border-b border-line align-baseline">
-                    <th scope="row" className="num py-2 pr-4 text-xs font-normal text-ink">
+                  <tr key={r.name} className="border-b border-line align-baseline max-sm:block max-sm:py-3">
+                    <th scope="row" className="num py-2 pr-4 text-xs font-normal text-ink max-sm:block max-sm:p-0 max-sm:[overflow-wrap:anywhere]">
                       {r.name}
                     </th>
-                    <td className="px-4 py-2 text-dim">{r.unlocks}</td>
-                    <td className="whitespace-nowrap py-2 pl-4">
+                    <td className="px-4 py-2 text-dim max-sm:block max-sm:px-0 max-sm:py-1">{r.unlocks}</td>
+                    <td className="whitespace-nowrap py-2 pl-4 max-sm:block max-sm:p-0">
                       {set === null ? (
                         failed ? (
-                          <span className="text-faint">Unknown</span>
+                          <span className="text-dim">Unknown</span>
                         ) : (
                           <Skel className="w-12" />
                         )
@@ -240,9 +240,9 @@ function Setup({ server, failed }: { server: Record<string, boolean> | null; fai
                           Set
                         </span>
                       ) : r.optional ? (
-                        <span className="text-faint">Optional, not set</span>
+                        <span className="text-dim">Optional, not set</span>
                       ) : (
-                        <span className="font-medium text-iris">Missing</span>
+                        <span className="chip bg-amber text-xs">Missing</span>
                       )}
                     </td>
                   </tr>
@@ -292,13 +292,17 @@ export function StatsScreen() {
     };
   }, []);
 
-  const anyLive = CLUSTERS.some((c) => clusterConfig(c).ready);
+  const live = CLUSTERS.filter((c) => clusterConfig(c).ready);
+  const anyLive = live.length > 0;
+  const oneLive = live.length === 1;
   return (
     <div className="mx-auto max-w-[1180px] space-y-5 p-4 lg:p-6">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pb-3 pt-4 lg:pt-8">
         <div>
-          <h1 className="text-xl font-semibold leading-tight tracking-[-0.01em]">What the router has recorded</h1>
-          <p className="mt-1.5 max-w-[68ch] text-dim">
+          <h1 className="display text-[clamp(1.75rem,4.6vw,3rem)]">
+            What the router has <span className="hl">recorded</span>
+          </h1>
+          <p className="mt-4 max-w-[68ch] text-base text-dim">
             Each figure is read from the router&rsquo;s own accounts through the RPC: FlumeConfig, FlumeTelemetry and
             one FlumePass per verified human. No database sits in between, so the page cannot show a number the
             program did not write.
@@ -308,7 +312,7 @@ export function StatsScreen() {
           <p className="flex items-center gap-3 text-xs text-dim">
             {stats && (
               <span>
-                Read at <span className="num text-ink">{new Date(stats.reconciledAt).toLocaleTimeString("en-GB")}</span>
+                Read at <span className="num text-ink">{new Date(stats.readAt).toLocaleTimeString("en-GB")}</span>
               </span>
             )}
             <button
@@ -327,8 +331,8 @@ export function StatsScreen() {
       </header>
 
       {mode === "sim" && markets && (
-        <section aria-labelledby="sim-totals" className="rounded-xs border border-iris/40 bg-iris/8 p-4 lg:p-5">
-          <h2 id="sim-totals" className="text-base font-semibold">
+        <section aria-labelledby="sim-totals" className="rounded-[0.875rem] border-[1.5px] border-ink bg-raised p-4 lg:p-5">
+          <h2 id="sim-totals" className="text-base font-bold">
             Simulation totals
           </h2>
           <p className="mt-1 max-w-[70ch] text-dim">
@@ -342,8 +346,8 @@ export function StatsScreen() {
         </section>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
-        {CLUSTERS.map((c) => (
+      <div className={`grid gap-5 lg:items-start ${oneLive ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "lg:grid-cols-2"}`}>
+        {[...live, ...CLUSTERS.filter((c) => !live.includes(c))].map((c) => (
           <ClusterPanel key={c} cluster={c} stats={stats} failed={statsFailed} now={now} />
         ))}
       </div>

@@ -5,8 +5,11 @@ import { clusterConfig } from "@/lib/config";
 import { prob, signedDollars } from "@/lib/format";
 import { ApiFailure, api } from "@/lib/client/live";
 import { ARENA_DURATION_SECS, type ArenaAction, type ArenaTick, runArenaModel } from "@/lib/sim/arena";
+import Link from "next/link";
 import { ArenaChart, type ArenaPoint } from "./arena-chart";
-import { ExternalLink, Notice, type Problem, problemOf } from "./ui";
+import { useFlume } from "./flume-provider";
+import { ExternalLink, Icon, Notice, type Problem, problemOf } from "./ui";
+import { VerifyPanel } from "./verify-panel";
 
 const DURATION_MS = ARENA_DURATION_SECS * 1000;
 
@@ -43,7 +46,7 @@ function Log({ ticks }: { ticks: ArenaTick[] }) {
   return (
     <div className="max-h-[26rem] overflow-auto" tabIndex={0} role="region" aria-label="Run events">
       <table className="w-full text-left sm:min-w-[40rem]">
-        <thead className="sticky top-0 bg-panel text-xs text-faint">
+        <thead className="sticky top-0 bg-panel text-xs text-dim">
           <tr>
             <th scope="col" className="w-16 border-b border-line py-2 pl-4 pr-2 font-normal sm:w-20">Time</th>
             <th scope="col" className="w-20 border-b border-line px-2 py-2 font-normal sm:w-24">Event</th>
@@ -57,7 +60,7 @@ function Log({ ticks }: { ticks: ArenaTick[] }) {
             <tr key={t.step} ref={i === ticks.length - 1 ? end : undefined} className="border-b border-line align-top last:border-b-0">
               <td className="num whitespace-nowrap py-2 pl-4 pr-2 text-faint">{(t.ts / 1000).toFixed(1)} s</td>
               <td className="whitespace-nowrap px-2 py-2">
-                <span className={t.action === "SYBIL_BLOCKED" ? "text-danger" : "text-ink"}>
+                <span className={t.action === "SYBIL_BLOCKED" ? "chip bg-vermilion text-xs text-porcelain" : "font-medium text-ink"}>
                   {ACTION_LABEL[t.action] ?? t.action}
                 </span>
               </td>
@@ -93,6 +96,59 @@ function Log({ ticks }: { ticks: ArenaTick[] }) {
   );
 }
 
+/**
+ * The judge's path on devnet: a sandbox pass, a 0% trade, then a second trade
+ * inside the cooldown that the router rejects on chain.
+ */
+function JudgeSandbox() {
+  const { cluster, setCluster, mode, markets, pass, publicKey, setWalletMenu } = useFlume();
+  if (!clusterConfig("devnet").ready) return null;
+  const steps = (
+    <ol className="mt-3 list-decimal space-y-1.5 pl-5">
+      <li>Get a sandbox Flume Pass for your devnet wallet. The relayer pays the fee.</li>
+      <li>
+        Buy on the Verified Channel: <span className="num">0.00%</span> effective fee, rebate in the same transaction.
+      </li>
+      <li>
+        Within <span className="num">20</span> s, send another. The ticket offers to send it anyway, and the router
+        rejects it on chain with <span className="num">NullifierCooldownActive (6003)</span>.
+      </li>
+    </ol>
+  );
+  return (
+    <section aria-labelledby="judge-title" className="grid gap-4 rounded-[0.875rem] border-[1.5px] border-ink bg-mint-soft p-4 md:grid-cols-[minmax(0,1fr)_22rem] lg:p-6">
+      <div>
+        <h2 id="judge-title" className="text-base font-bold">
+          Judge sandbox
+        </h2>
+        <p className="mt-1 max-w-[60ch]">Try the Verified Channel yourself, without a World ID scan.</p>
+        {steps}
+      </div>
+      <div className="self-start">
+        {cluster !== "devnet" || mode !== "live" ? (
+          <button type="button" className="btn btn-quiet w-full bg-panel" onClick={() => setCluster("devnet")}>
+            Switch to Devnet
+          </button>
+        ) : pass ? (
+          <Notice tone="verified" title="This wallet holds a Flume Pass">
+            <Link href="/trade" className="link mt-1 inline-flex items-center gap-1">
+              Open the Trade terminal <Icon name="arrow" className="size-3.5" />
+            </Link>
+          </Notice>
+        ) : !publicKey ? (
+          <button type="button" className="btn btn-primary w-full" onClick={() => setWalletMenu(true)}>
+            Connect a devnet wallet
+          </button>
+        ) : markets?.length ? (
+          <VerifyPanel market={markets[0]} saving={0} />
+        ) : (
+          <Notice title="No devnet markets yet">The sandbox needs one Flume market on devnet to register against.</Notice>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function ArenaScreen() {
   const devnet = clusterConfig("devnet");
   const [run, setRun] = useState<Run | null>(null);
@@ -113,7 +169,14 @@ export function ArenaScreen() {
     }, 100);
     return () => clearInterval(id);
   }, [startedAt]);
-  useEffect(() => () => stream.current?.close(), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stream.current?.close();
+    };
+  }, []);
 
   function startModel(why: string | null) {
     const seed = Math.floor(Math.random() * 1_000_000);
@@ -124,6 +187,7 @@ export function ArenaScreen() {
 
   async function startLive() {
     const { runId } = await api<{ runId: string }>("/api/bot-arena/start", {});
+    if (!mounted.current) return; // left the page while the run was starting
     stream.current?.close();
     const es = new EventSource(`/api/bot-arena/stream?runId=${encodeURIComponent(runId)}`);
     stream.current = es;
@@ -190,10 +254,12 @@ export function ArenaScreen() {
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-4 p-4 lg:space-y-5 lg:p-6">
-      <header className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+      <header className="grid gap-5 pb-3 pt-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end lg:pt-8">
         <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em]">HFT attack arena</h1>
-          <p className="mt-1.5 max-w-[65ch] text-dim">
+          <h1 className="display text-[clamp(1.75rem,4.6vw,3rem)]">
+            HFT <span className="hl">attack</span> arena
+          </h1>
+          <p className="mt-4 max-w-[65ch] text-base text-dim">
             Two identical pools, one arbitrage bot, thirty seconds. The control pool is plain PREDICT. The other has
             the Flume router in front of it. The bot snipes stale prices, calls PREDICT directly to skip the router,
             and reuses one World ID from a second wallet.
@@ -205,7 +271,7 @@ export function ArenaScreen() {
               Skip to the result
             </button>
           )}
-          <button type="button" className="btn btn-primary" disabled={starting || playing} onClick={launch}>
+          <button type="button" className="btn btn-primary min-h-12 px-6 text-base" disabled={starting || playing} onClick={launch}>
             {starting ? "Starting…" : playing ? "Run in progress…" : run ? "Run it again" : "Launch attack run (30 s)"}
           </button>
         </div>
@@ -217,12 +283,12 @@ export function ArenaScreen() {
         </Notice>
       )}
 
-      <section aria-label="Run result" className="panel">
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-xs text-dim">
+      <section aria-label="Run result" className="panel overflow-hidden">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-3 text-xs text-dim">
           {run ? (
             run.source === "model" ? (
               <>
-                <strong className="font-semibold text-iris">Model run.</strong>
+                <strong className="chip bg-blush text-xs">Model run</strong>
                 <span>
                   Computed with the same curve and fee code the router is specified to run. No transactions.
                   {run.seed !== null && (
@@ -235,7 +301,7 @@ export function ArenaScreen() {
               </>
             ) : (
               <>
-                <strong className="font-semibold text-ink">Live on devnet.</strong>
+                <strong className="chip bg-mint text-xs">Live on devnet</strong>
                 <span>Every event links to its transaction.</span>
               </>
             )
@@ -243,26 +309,30 @@ export function ArenaScreen() {
             <span>Runs on devnet with real transactions when an arena worker is connected.</span>
           ) : (
             <span>
-              <strong className="font-semibold text-iris">Model run.</strong> Devnet is not configured, so the run is
+              <strong className="chip mr-1.5 bg-blush text-xs">Model run</strong> Devnet is not configured, so the run is
               computed locally with the router&rsquo;s own fee code.
             </span>
           )}
         </p>
         {note && <p className="border-b border-line px-4 py-2.5 text-xs text-dim">{note}</p>}
 
-        <dl className="grid grid-cols-2 border-b border-line md:grid-cols-4">
+        <dl className="grid grid-cols-2 border-b-[1.5px] border-ink md:grid-cols-4">
           {(
             [
-              ["Control LPs", last ? signedDollars(last.controlLpPnlUsdc) : "0.00", "USDC"],
-              ["Flume LPs", last ? signedDollars(last.protectedLpPnlUsdc) : "0.00", "USDC"],
-              ["Paid into the LP Shield", last ? signedDollars(last.lpShieldUsdc) : "0.00", "USDC"],
-              ["Reference YES price", reference !== undefined ? prob(reference / 10_000, 2) : "50.00%", ""],
+              ["Control LPs", last ? signedDollars(last.controlLpPnlUsdc) : "0.00", "USDC", "bg-blush"],
+              ["Flume LPs", last ? signedDollars(last.protectedLpPnlUsdc) : "0.00", "USDC", "bg-mint"],
+              ["Paid into the LP Shield", last ? signedDollars(last.lpShieldUsdc) : "0.00", "USDC", "bg-amber"],
+              ["Reference YES price", reference !== undefined ? prob(reference / 10_000, 2) : "50.00%", "", ""],
             ] as const
-          ).map(([label, value, unit], i) => (
-            <div key={label} className={`px-4 py-3 ${i % 2 ? "border-l border-line" : ""} ${i > 1 ? "border-t border-line md:border-t-0" : ""} ${i === 2 ? "md:border-l" : ""}`}>
-              <dt className="text-xs text-dim">{label}</dt>
+          ).map(([label, value, unit, bg], i) => (
+            <div
+              key={label}
+              className={`px-4 py-3.5 ${bg} ${i % 2 ? "border-l-[1.5px] border-ink" : ""} ${i > 1 ? "border-t-[1.5px] border-ink md:border-t-0" : ""} ${i === 2 ? "md:border-l-[1.5px]" : ""}`}
+            >
+              <dt className="text-xs font-semibold">{label}</dt>
               <dd className="mt-1">
-                <span className="num text-lg font-medium">{value}</span> <span className="text-xs text-faint">{unit}</span>
+                <span className="num text-2xl font-semibold tracking-[-0.03em]">{value}</span>{" "}
+                <span className="text-xs">{unit}</span>
               </dd>
             </div>
           ))}
@@ -273,15 +343,17 @@ export function ArenaScreen() {
         </div>
       </section>
 
-      <section aria-labelledby="log-title" className="panel">
-        <h2 id="log-title" className="border-b border-line px-4 py-3 font-semibold">
+      <section aria-labelledby="log-title" className="panel overflow-hidden">
+        <h2 id="log-title" className="border-b border-line px-4 py-3 text-base font-bold">
           Event log
         </h2>
         <Log ticks={ticks} />
       </section>
 
+      <JudgeSandbox />
+
       <section aria-labelledby="reading-title" className="grid gap-x-10 gap-y-3 py-2 md:grid-cols-[14rem_minmax(0,1fr)]">
-        <h2 id="reading-title" className="font-semibold">
+        <h2 id="reading-title" className="text-base font-bold">
           How to read the result
         </h2>
         <div className="max-w-[65ch] space-y-3 text-dim">

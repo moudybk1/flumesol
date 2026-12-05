@@ -47,10 +47,14 @@ export interface OrderInput {
   quotedRebate: number;
   /** Fee avoided against the Public Channel, micro-USDC. */
   saved: number;
+  /** Devnet demo: skip the dry-run so a rejection lands on chain (see `run` in live.ts). */
+  landRejected?: boolean;
 }
 
 export interface Receipt extends Pick<OrderInput, "lane" | "dir" | "amountIn" | "saved"> {
   id: number;
+  /** Where the order went; the selected cluster may have changed since. */
+  cluster: Cluster;
   at: number;
   marketName: string;
   out: number;
@@ -161,10 +165,11 @@ function Inner({
   useEffect(() => {
     if (mode !== "live") return;
     let alive = true;
-    const load = async () => {
+    // After a transaction (`nonce` bumped) the first read skips the server's few-second cache.
+    const load = async (fresh = false) => {
       if (document.hidden) return;
       try {
-        const res = await fetch(`/api/markets?cluster=${cluster}`, { cache: "no-store" });
+        const res = await fetch(`/api/markets?cluster=${cluster}${fresh ? "&fresh=1" : ""}`, { cache: "no-store" });
         const body = await res.json();
         if (!alive) return;
         if (res.ok) {
@@ -187,13 +192,14 @@ function Inner({
         );
       }
     };
-    load();
-    const id = setInterval(load, POLL_MS);
-    document.addEventListener("visibilitychange", load);
+    const poll = () => load();
+    load(nonce > 0);
+    const id = setInterval(poll, POLL_MS);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       alive = false;
       clearInterval(id);
-      document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("visibilitychange", poll);
     };
   }, [mode, cluster, connection, nonce]);
 
@@ -201,11 +207,14 @@ function Inner({
   const markets = mode === "sim" ? (sim?.markets ?? null) : (liveFeed?.data.markets ?? null);
   const marketsError = mode === "live" && feedError?.cluster === cluster ? feedError.error : null;
 
+  // The slot was read at the server's `fetchedAt`, up to its 4 s cache before the
+  // response arrived. Clamped to that window so a skewed client clock cannot run far off.
   const slotAt = useCallback(
-    (nowSecs: number) =>
-      liveFeed
-        ? liveFeed.data.slot + Math.max(0, Math.floor((nowSecs * 1000 - liveFeed.receivedAt) / 400))
-        : simSlot(nowSecs),
+    (nowSecs: number) => {
+      if (!liveFeed) return simSlot(nowSecs);
+      const readAt = Math.min(liveFeed.receivedAt, Math.max(liveFeed.data.fetchedAt, liveFeed.receivedAt - 4000));
+      return liveFeed.data.slot + Math.max(0, Math.floor((nowSecs * 1000 - readAt) / 400));
+    },
     [liveFeed],
   );
 
@@ -249,6 +258,7 @@ function Inner({
 
   const order = useCallback<Flume["order"]>(
     async (market, o, onPhase) => {
+      const sentOn = cluster;
       let fill: Pick<Receipt, "out" | "fee" | "rebate" | "signature">;
       if (mode === "sim") {
         fill = { ...simSwap(market.pda, o.lane, o.dir, o.amountIn), signature: null };
@@ -259,6 +269,7 @@ function Inner({
       }
       const receipt: Receipt = {
         id: ++receiptId.current,
+        cluster: sentOn,
         at: Date.now(),
         marketName: market.name,
         lane: o.lane,
@@ -270,7 +281,7 @@ function Inner({
       setReceipts((r) => [receipt, ...r].slice(0, 20));
       return receipt;
     },
-    [mode, ctxFor, passAddress, refresh],
+    [mode, cluster, ctxFor, passAddress, refresh],
   );
 
   const register = useCallback<Flume["register"]>(
@@ -348,12 +359,19 @@ export function useBalances(market: MarketView | null): Balances | null {
   useEffect(() => {
     if (!key || !connection || !market || !publicKey) return;
     let alive = true;
-    fetchBalances(connection, publicKey, market).then(
-      (value) => alive && setLive({ key, value }),
-      () => {},
-    );
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    // null means "not known yet": a failed read is retried, never shown as a zero balance.
+    const load = () =>
+      fetchBalances(connection, publicKey, market).then(
+        (value) => alive && setLive({ key, value }),
+        () => {
+          if (alive) retry = setTimeout(load, 5000);
+        },
+      );
+    load();
     return () => {
       alive = false;
+      clearTimeout(retry);
     };
   }, [key, connection, market, publicKey, nonce]);
   if (mode === "sim") {
